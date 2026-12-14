@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BloodWolf 試玩原型 v0.3 — 10點共享能量資源管理戰鬥</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="ambient-canvas"></canvas>
+  <div class="paper-grain"></div>
+  <div id="parry-flash"></div>
+
+  <!-- 頂部導覽列 -->
+  <header id="top-hud" class="hidden">
+    <div class="hud-left">
+      <div class="seal-badge">卷一</div>
+      <div class="hud-title-block">
+        <div class="hud-location" id="hud-location">漠北草原・克魯倫河畔（1275）</div>
+        <div class="hud-role" id="hud-role">主角天賦：未定｜金色異色瞳</div>
+      </div>
+    </div>
+    <div class="hud-right">
+      <button class="ink-btn" id="btn-open-deduction" title="碎片情報推理板">
+        江湖密卷 <span class="badge-count" id="badge-clues">0</span>
+      </button>
+      <button class="ink-btn ghost" id="btn-toggle-assist" title="切換主動反應 QTE 或純策略自動判定">
+        見招輔助：<span id="assist-label">關</span>
+      </button>
+      <button class="ink-btn ghost" id="btn-toggle-sound">音效：開</button>
+    </div>
+  </header>
+
+  <!-- ==================== 畫面 0：標題畫面 ==================== -->
+  <section id="screen-title" class="screen active">
+    <div class="title-wrap">
+      <div class="vertical-subtitle">BLOODWOLF PROTOTYPE v0.3・西元一二七五年</div>
+      <h1 class="main-title">長生天下的異瞳</h1>
+      <p class="title-desc">
+        <strong>v0.3 共享 10 點能量戰鬥實機試玩</strong>：類似《爐石戰記》的直覺費用管理，<br />
+        每回合全隊共享 10 點內息，3 人依序分配高費奧義、低費輕招與 1 費防守／閃躲反制！
+      </p>
+      <div class="title-actions">
+        <button class="ink-btn crimson large" id="btn-quick-combat">直接進入 v0.3 戰鬥試玩（枯骨峽）</button>
+        <button class="ink-btn primary large" id="btn-start-game">從序幕「謎之音問答」開始</button>
+        <button class="ink-btn large" id="btn-skip-to-map">進入歐亞水墨輿圖</button>
+      </div>
+      <div class="title-hints">
+        <span>① 每回合 10 點共享能量（剩餘最多結轉 +2 點至下回合）</span>
+        <span>② 點擊順序決定起手連招加成</span>
+        <span>③ 1 費防守反彈擊暈 / 1 費閃躲特效回能</span>
+        <span>④ 敵人【破】克防守、【廣】克閃躲、【蓄】須打斷</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 畫面 1：序幕謎之音問答 ==================== -->
+  <section id="screen-quiz" class="screen">
+    <div class="quiz-container">
+      <div class="quiz-header">
+        <span class="seal-badge small">序幕</span>
+        <span class="quiz-progress" id="quiz-progress">第一問 / 共五問</span>
+      </div>
+      <div class="mystic-eye-wrap"><div class="mystic-eye"></div></div>
+      <div class="quiz-speaker">謎之音（雷雨夜夢境）</div>
+      <p class="quiz-question" id="quiz-question"></p>
+      <div class="quiz-options" id="quiz-options"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 畫面 2：歐亞無縫縮放水墨輿圖 ==================== -->
+  <section id="screen-map" class="screen">
+    <canvas id="map-canvas"></canvas>
+    <div class="map-controls">
+      <button class="ink-btn small" id="btn-zoom-in">＋ 拉近</button>
+      <button class="ink-btn small" id="btn-zoom-out">－ 拉遠</button>
+      <button class="ink-btn small" id="btn-center-hero">回到主角</button>
+    </div>
+    <div class="map-legend">
+      <div class="legend-title">歐亞古輿圖（滾輪無縫縮放・拖曳瀏覽）</div>
+      <div class="legend-tip">點擊高亮地標策馬前往；往西可遠眺大都、撒馬爾罕、巴格達與歐洲迷霧。</div>
+    </div>
+    <div id="node-card" class="node-card hidden">
+      <div class="node-card-header">
+        <span class="seal-badge small" id="node-region">漠北草原</span>
+        <h3 id="node-name">地標名稱</h3>
+      </div>
+      <p id="node-desc"></p>
+      <div class="node-card-actions" id="node-actions"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 畫面 3：劇情與奇謀沙盤 ==================== -->
+  <div id="story-modal" class="modal hidden">
+    <div class="story-box">
+      <div class="story-scene-bar">
+        <span class="seal-badge small" id="story-tag">劇情</span>
+        <span id="story-scene-title">場景</span>
+      </div>
+      <div class="story-portraits">
+        <div class="portrait-card" id="portrait-left">
+          <div class="portrait-avatar" id="avatar-left"></div>
+          <div class="portrait-name" id="name-left"></div>
+        </div>
+        <div class="portrait-card" id="portrait-right">
+          <div class="portrait-avatar" id="avatar-right"></div>
+          <div class="portrait-name" id="name-right"></div>
+        </div>
+      </div>
+      <div class="story-dialogue-area">
+        <div class="story-speaker" id="story-speaker"></div>
+        <p class="story-text" id="story-text"></p>
+        <div class="story-choices" id="story-choices"></div>
+        <button class="ink-btn primary" id="btn-story-next">繼續</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 畫面 4：v0.3 共享 10 點能量戰鬥 ==================== -->
+  <section id="screen-combat" class="screen">
+    <!-- 頂部：戰役資訊 ＋ 敵方意圖預告 -->
+    <div class="combat-top">
+      <div class="combat-title-wrap">
+        <span class="seal-badge small">演武 v0.3</span>
+        <span id="combat-title">枯骨峽夜襲戰</span>
+        <span class="combat-tactic-badge" id="combat-tactic-badge"></span>
+      </div>
+      <div class="intent-banner" id="enemy-intent-banner"></div>
+      <button class="ink-btn small ghost" id="btn-retreat-map">返回輿圖</button>
+    </div>
+
+    <!-- 中央：2.5D 水墨戰場畫布 -->
+    <div class="combat-stage">
+      <canvas id="combat-canvas"></canvas>
+      <div class="party-hud" id="party-hud"></div>
+      <div class="enemy-hud" id="enemy-hud"></div>
+
+      <div id="qte-overlay" class="qte-overlay hidden">
+        <div class="qte-label" id="qte-label">抓準時機按 [SPACE] 或點擊！</div>
+        <div class="qte-ring-wrap">
+          <div class="qte-target-ring"></div>
+          <div class="qte-shrinking-ring" id="qte-ring"></div>
+          <button class="qte-hit-btn" id="btn-qte-hit">判定！</button>
+        </div>
+      </div>
+
+      <div id="combat-banner" class="combat-banner hidden"></div>
+    </div>
+
+    <!-- 底部：共享 10 點能量池 ＋ 三人依序動作選擇板 -->
+    <div class="combat-energy-panel">
+      <!-- 第一列：能量珠條 ＋ 起手連招順序 ＋ 執行按鈕 -->
+      <div class="energy-bar-row">
+        <div class="energy-pool-box">
+          <div class="energy-pool-label">
+            全隊內息能量：<strong id="energy-text">10 / 10</strong>
+            <span class="carryover-hint" id="carryover-hint">（未用完最多結轉 +2 至下回合）</span>
+          </div>
+          <div class="energy-orbs" id="energy-orbs"></div>
+        </div>
+
+        <div class="order-preview-box">
+          <div class="order-preview-label">
+            出手順序：<span id="starter-bonus-tag" class="starter-tag">請依序為三人點選動作（第一位決定起手加成）</span>
+          </div>
+          <div class="order-chips" id="order-chips"></div>
+        </div>
+
+        <div class="deck-execute-controls">
+          <button class="ink-btn small ghost" id="btn-reset-plan">重選本回合</button>
+          <button class="ink-btn crimson" id="btn-execute-turn">執行本回合</button>
+        </div>
+      </div>
+
+      <!-- 第二列：三人動作選擇卡（每人 2/4/6費技能 ＋ 1費防守 / 1費閃躲） -->
+      <div class="party-action-grid" id="party-action-grid"></div>
+
+      <div class="combat-log-bar" id="combat-log">戰鬥開始！每回合全隊共享 10 點能量，依序為三人分配招式或 1 費防守／閃躲。</div>
+    </div>
+  </section>
+
+  <!-- ==================== 面板：江湖密卷・碎片推理板 ==================== -->
+  <div id="modal-deduction" class="modal hidden">
+    <div class="panel-box large-panel">
+      <div class="panel-header">
+        <div>
+          <span class="seal-badge small">推演</span>
+          <h2>江湖密卷・碎片推理板（撥雲見日）</h2>
+        </div>
+        <button class="ink-btn ghost" id="btn-close-deduction">關閉</button>
+      </div>
+      <p class="deduction-tip">點選兩張有關聯的情報殘片，以硃砂紅線連結推演，揭開隱藏在日常背後的真相。</p>
+      <div class="deduction-layout">
+        <div class="clue-grid" id="clue-grid"></div>
+        <div class="deduction-sidebar">
+          <h3>已撥雲見日的推論</h3>
+          <div class="insight-list" id="insight-list"></div>
+          <div class="deduction-status" id="deduction-status">請選擇兩張情報殘片進行連線推演。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="audio.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script src="combat.js"></script>
+</body>
+</html>
