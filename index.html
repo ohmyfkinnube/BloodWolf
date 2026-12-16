@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>BloodWolf 試玩原型 v0.7 — 橫卷潑墨 × 4格菱形選單 × 我敵交替快慢刀 QTE</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -175,15 +175,8 @@
 
     <div id="combat-banner" class="combat-banner hidden"></div>
 
-    <!-- 底部中央：極簡 10 格金墨能量條 ＋ 戰報 -->
+    <!-- 底部中央：極簡單行戰報（能量已移至菱形選單上方聚焦視線） -->
     <div class="bottom-floating-dock v7-dock">
-      <div class="float-energy-strip">
-        <div class="energy-meta-line">
-          <span>內息 <strong id="energy-text">4 / 10</strong></span>
-          <span class="energy-next-hint" id="carryover-hint">堅守／閃躲 0 費｜完美 QTE 即時 ＋2 能量</span>
-        </div>
-        <div class="energy-orbs-v2" id="energy-orbs"></div>
-      </div>
       <div class="combat-whisper-log" id="combat-log">點選我方待命角色展開菱形選單（W攻擊 / A堅守 / D閃躲 / S道具）。</div>
     </div>
   </section>
@@ -237,6 +230,15 @@
   </div>
 
   <div id="toast-container"></div>
+
+  <!-- 手機直屏提示（強制橫版體驗） -->
+  <div id="rotate-overlay" class="rotate-overlay">
+    <div class="rotate-box">
+      <div class="rotate-icon">⟳</div>
+      <h2>請將手機橫置遊玩</h2>
+      <p>本作採 2.5D 橫卷水墨戰場與菱形選單，橫向螢幕可獲得最佳視野與操作手感。</p>
+    </div>
+  </div>
 
   <script src="audio.js"></script>
   <script src="data.js"></script>

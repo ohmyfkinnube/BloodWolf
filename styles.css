@@ -2430,3 +2430,158 @@ html, body {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
   letter-spacing: 2px;
 }
+
+
+/* ==================== v0.7.2 全身點擊區 ＋ 手機固定橫版自適應 ==================== */
+.unit-hitbox {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 142px;
+  cursor: pointer;
+  background: transparent;
+  z-index: 2;
+}
+.enemy-plate .unit-hitbox {
+  width: 118px;
+  height: 168px;
+}
+
+/* 手機直屏提醒遮罩（僅在窄螢幕直握時顯示） */
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #171513;
+  color: #f3ece0;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+.rotate-box {
+  max-width: 320px;
+  border: 1.5px solid #c99b44;
+  padding: 26px 22px;
+  border-radius: 6px;
+  background: rgba(34, 30, 26, 0.92);
+}
+.rotate-icon {
+  font-size: 46px;
+  color: #e6b85c;
+  margin-bottom: 10px;
+}
+.rotate-box h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  letter-spacing: 3px;
+  margin-bottom: 8px;
+}
+.rotate-box p {
+  font-size: 13px;
+  color: #c8bfb0;
+  line-height: 1.6;
+}
+@media (orientation: portrait) and (max-width: 820px) {
+  .rotate-overlay { display: flex; }
+}
+
+/* 手機橫版（短高螢幕，如 844x390 / 667x375）精細縮放 */
+@media (max-height: 540px), (max-width: 960px) {
+  .round-status-pill {
+    top: 8px;
+    left: 10px;
+    padding: 4px 10px;
+    font-size: 11px;
+    gap: 6px;
+  }
+  .combat-corner-tools {
+    top: 8px;
+    right: 10px;
+    gap: 4px;
+  }
+  .float-pill {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .stage-plate {
+    min-width: 88px;
+    padding: 2px 5px;
+  }
+  .stage-plate.enemy-plate {
+    min-width: 98px;
+  }
+  .plate-name { font-size: 10px; }
+  .unit-hitbox { width: 72px; height: 96px; }
+  .enemy-plate .unit-hitbox { width: 88px; height: 115px; }
+  .hero-select-arrow { top: -102px; }
+  .enemy-overhead-intent { margin-bottom: 86px; }
+  .intent-chip { font-size: 10px; padding: 2px 6px; }
+
+  .diamond-menu-anchor {
+    transform: translate(0, -50%) scale(0.76);
+    transform-origin: left center;
+  }
+  .sub-drawer {
+    min-width: 190px;
+    max-width: 230px;
+    max-height: 62vh;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .sub-opt-top { font-size: 12px; }
+  .sub-opt-tip { font-size: 10px; }
+
+  .bottom-floating-dock.v7-dock {
+    bottom: 6px;
+    gap: 4px;
+  }
+  .float-energy-strip {
+    padding: 4px 12px;
+    gap: 10px;
+  }
+  .energy-meta-line { font-size: 11px; }
+  .orb-v2 { width: 13px; height: 13px; }
+  .combat-whisper-log { font-size: 10px; padding: 2px 10px; }
+
+  .v8-ring-wrap { transform: scale(0.78); }
+  .ink-emblem-svg { width: 90px; height: 90px; margin-bottom: 6px; }
+  .qte-intro-title { font-size: 24px; }
+  .judge-word { font-size: 40px; }
+}
+
+
+/* ==================== v0.7.3 能量條緊貼菱形選單上方（視線焦點統一） ==================== */
+.diamond-energy-header {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(246, 241, 230, 0.92);
+  backdrop-filter: blur(5px);
+  border-top: 2px solid #9e221b;
+  border-bottom: 1px solid rgba(38, 33, 27, 0.25);
+  padding: 5px 12px;
+  border-radius: 3px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+.diamond-energy-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 700;
+  color: #24201b;
+}
+.diamond-energy-top strong { color: #9e221b; }
+.diamond-energy-header .energy-orbs-v2 { gap: 4px; }
+.diamond-energy-header .orb-v2 { width: 12px; height: 12px; }

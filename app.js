@@ -554,7 +554,19 @@ $('#btn-toggle-sound').onclick = () => {
 
 window.addEventListener('resize', () => {
   if ($('#screen-map').classList.contains('active')) resizeMapCanvas();
-  if ($('#screen-combat').classList.contains('active')) resizeCombatCanvas();
+  if ($('#screen-combat').classList.contains('active')) {
+    resizeCombatCanvas();
+    if (State.combat) renderCombatUI();
+  }
+});
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => {
+    if ($('#screen-map').classList.contains('active')) resizeMapCanvas();
+    if ($('#screen-combat').classList.contains('active')) {
+      resizeCombatCanvas();
+      if (State.combat) renderCombatUI();
+    }
+  }, 180);
 });
 
 $('#btn-cycle-difficulty').onclick = () => {
