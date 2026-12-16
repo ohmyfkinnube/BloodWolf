@@ -401,12 +401,25 @@ const GAME_DATA = {
     },
   },
 
-  // 8. 菱形選單「道具」列表（0 費，不需 QTE）
+  // 8. 菱形「輔」（隨身道具）與「陣」（場外掠陣／陣型調息）資料
   combatItems: [
-    { id: 'salve', name: '金創藥', count: 3, kind: 'heal', value: 55, tip: '為氣血最低隊友回復 55 氣血' },
-    { id: 'fire_oil', name: '馬拉蓋火油', count: 2, kind: 'aoe_burn', value: 20, tip: '全體敵人受 20 傷並附【灼傷】' },
-    { id: 'cleanse_pill', name: '清心散', count: 2, kind: 'cleanse', tip: '全隊回復 20 氣血並解除負面狀態' },
+    { id: 'salve', name: '金創藥', count: 3, kind: 'heal', targetMode: 'ally_single', value: 55, tip: '點選我方單體，回復 55 氣血' },
+    { id: 'fire_oil', name: '馬拉蓋火油', count: 2, kind: 'aoe_burn', targetMode: 'enemy_all', value: 22, tip: '敵方全體受 22 傷並附【灼傷】' },
+    { id: 'cleanse_pill', name: '清心散', count: 2, kind: 'cleanse', targetMode: 'ally_all', tip: '我方全體回復 22 氣血並解除負面狀態' },
   ],
+
+  combatFormations: [
+    { id: 'reserve_oil', name: '掠陣・馬拉蓋火油罐', limit: 1, targetMode: 'enemy_all', freeTurn: true, tip: '每場1次(不耗行動)：場外埃及煉金師突襲，敵全體 26 傷＋【灼傷】' },
+    { id: 'reserve_wall', name: '掠陣・騎士鐵壁援護', limit: 1, targetMode: 'ally_all', freeTurn: true, tip: '每場1次(不耗行動)：場外歐洲爵士援護，本回合我方全體減傷 35%' },
+    { id: 'regroup', name: '陣型輪轉・退後調息', limit: 99, targetMode: 'self', freeTurn: false, tip: '本拍退居後線調息，回復自身 24 氣血並即時 ＋1 內息' },
+  ],
+
+  // 各角色「策」專屬特色技能（與 堅守／誘敵 同置於「策」選單）
+  heroTacticSpecs: {
+    hero: { id: 'spec_hero', name: '奇謀破勢', cost: 1, targetMode: 'enemy_single', tip: '1費・主角專屬：點選敵單體，掛【破甲】並使該敵下拍傷害 －30%' },
+    friend: { id: 'spec_friend', name: '草原疾風鼓舞', cost: 1, targetMode: 'ally_all', tip: '1費・玩伴專屬：鼓舞全隊，本回合我方攻擊傷害 ＋25%' },
+    heroine: { id: 'spec_heroine', name: '拂柳解圍', cost: 1, targetMode: 'ally_single', tip: '1費・素心專屬：點選我方單體，回復 32 氣血並解除所有負面狀態' },
+  },
 
   // 9. 我方 3 人定義（含堅守／閃躲適性：good＝★擅長、normal＝○標準、weak＝△不擅長）
   combatPartyDefs: [

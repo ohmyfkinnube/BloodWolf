@@ -2695,3 +2695,78 @@ html, body {
 #screen-combat.ink-freeze-fx #combat-canvas {
   filter: grayscale(100%) contrast(155%) brightness(1.06);
 }
+
+
+/* ==================== v0.8.1 攻擊目標選取提示與紅金鎖定準星 ==================== */
+.target-pick-banner {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(158, 34, 27, 0.94);
+  color: #fff8ec;
+  border: 1.5px solid #f5d178;
+  padding: 7px 16px;
+  border-radius: 4px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.enemy-plate.pickable {
+  box-shadow: 0 0 0 2.5px #e6b85c, 0 0 22px rgba(230, 184, 92, 0.65);
+  background: rgba(255, 249, 232, 0.94);
+  animation: pickPulse 0.95s infinite ease-in-out;
+}
+.enemy-plate.pickable:hover {
+  box-shadow: 0 0 0 3px #b5241b, 0 0 26px rgba(181, 36, 27, 0.75);
+  transform: translate(-50%, -3px);
+}
+@keyframes pickPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.1); }
+}
+.target-reticle {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 52px;
+  background: #b5241b;
+  color: #fff6dc;
+  border: 1.5px solid #f7d272;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+.diamond-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+
+/* ==================== v0.8.2 我方目標選取高亮（全四格一致確認流程） ==================== */
+.stage-plate.ally-pickable {
+  box-shadow: 0 0 0 2.5px #2c8a62, 0 0 22px rgba(44, 138, 98, 0.65);
+  background: rgba(235, 250, 242, 0.94);
+  animation: pickPulse 0.95s infinite ease-in-out;
+}
+.stage-plate.ally-pickable .target-reticle {
+  background: #1f7a52;
+  border-color: #d9f7e8;
+}
+.diamond-btn strong {
+  font-size: 20px;
+  letter-spacing: 2px;
+}

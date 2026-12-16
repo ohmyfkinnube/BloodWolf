@@ -171,6 +171,8 @@ function startCombat(tactic = 'fire_raid', tacticLabel = '枯骨峽夜襲戰') {
     hp: tactic === 'fire_raid' ? Math.round(def.baseHp * 0.9) : def.baseHp,
     maxHp: def.baseHp,
     actedThisRound: false,
+    actionsLeft: 1,
+    isBonusAction: false,
     weakTurns: 0,
     weakMult: 1.5,
     intentIdx: 0,
@@ -193,8 +195,12 @@ function startCombat(tactic = 'fire_raid', tacticLabel = '枯骨峽夜襲戰') {
     energyCap: 10,
     selectedHeroId: 'hero',
     targetEnemyId: 'e_boss',
-    subMenu: null, // 'attack' | 'item' | null
+    pendingAction: null, // { category, id, name, targetMode } — 全部 4 格統一目標確認流程
+    subMenu: null, // 'attack' | 'tactic' | 'item' | 'formation' | null
+    partyAtkBuff: 1.0,
+    partyDmgReduceBuff: 0,
     items: GAME_DATA.combatItems.map((it) => ({ ...it })),
+    formations: GAME_DATA.combatFormations.map((f) => ({ ...f, left: f.limit })),
     buildHeroId: 'hero',
     party,
     enemies,
@@ -219,9 +225,35 @@ function rollEnemyIntents() {
   });
 }
 
+// 依場上存活敵人數分配本回合敵方行動次數（確保單體 BOSS 或只剩 1~2 敵時依然維持「我→敵」緊湊交替）
+function allocateEnemyRoundActions() {
+  const cb = State.combat;
+  const alive = cb.enemies.filter((e) => e.hp > 0);
+  cb.enemies.forEach((e) => {
+    e.actionsLeft = 0;
+    e.actedThisRound = true;
+    e.isBonusAction = false;
+  });
+  if (alive.length === 0) return;
+
+  const targetTotal = Math.min(3, cb.party.filter((u) => u.hp > 0).length);
+  if (alive.length >= 3) {
+    alive.forEach((e) => { e.actionsLeft = 1; e.actedThisRound = false; });
+  } else if (alive.length === 2) {
+    const sorted = [...alive].sort((a, b) => (b.isBoss ? 1 : 0) - (a.isBoss ? 1 : 0) || b.hp - a.hp);
+    sorted[0].actionsLeft = Math.max(1, targetTotal - 1);
+    sorted[1].actionsLeft = 1;
+    sorted.forEach((e) => { e.actedThisRound = false; });
+  } else {
+    const sole = alive[0];
+    sole.actionsLeft = sole.isBoss ? targetTotal : Math.min(2, targetTotal);
+    sole.actedThisRound = false;
+  }
+}
+
 function getNextActingEnemy() {
   const cb = State.combat;
-  return cb.enemies.find((e) => e.hp > 0 && !e.actedThisRound) || null;
+  return cb.enemies.find((e) => e.hp > 0 && e.actionsLeft > 0) || null;
 }
 
 function getAvailableHeroes() {
@@ -233,13 +265,20 @@ function updateFormationPositions() {
   const cb = State.combat;
   if (!cb) return;
 
-  // 1. 敵方陣位：下一拍要出手的敵人（NEXT）永遠自動移到敵方最前線（0.65），其餘依序退居中後線
+  // 1. 敵方陣位：下一拍要出手的敵人（NEXT）永遠自動移到敵方最前線，並拉開橫向間距避免手機重疊
+  const isCompact = window.innerHeight <= 540 || window.innerWidth <= 960;
   const nextEnemy = getNextActingEnemy();
-  const enemySlots = [
-    { x: 0.65, y: 0.66 }, // 最前線（NEXT 焦點）
-    { x: 0.78, y: 0.60 }, // 中線
-    { x: 0.88, y: 0.72 }, // 後線（已動或末順位）
-  ];
+  const enemySlots = isCompact
+    ? [
+        { x: 0.64, y: 0.66 }, // 最前線（NEXT 焦點）
+        { x: 0.77, y: 0.56 }, // 中線（拉高錯開）
+        { x: 0.89, y: 0.75 }, // 後線（拉低錯開）
+      ]
+    : [
+        { x: 0.65, y: 0.66 },
+        { x: 0.78, y: 0.59 },
+        { x: 0.89, y: 0.73 },
+      ];
   const aliveEnemies = cb.enemies.filter((e) => e.hp > 0);
   const orderedEnemies = [
     ...(nextEnemy ? [nextEnemy] : []),
@@ -252,16 +291,22 @@ function updateFormationPositions() {
     e.targetY = slot.y;
   });
 
-  // 2. 我方陣位：確認行動者移到隊伍前列（0.37）；已完成行動者退居後線（0.11~0.14）；待命者居中前排
-  const readySlots = [
-    { x: 0.27, y: 0.66 },
-    { x: 0.21, y: 0.75 },
-    { x: 0.19, y: 0.59 },
-  ];
+  // 2. 我方陣位：大幅拉開三人橫縱距離（手機版不再黏在一起）
+  const readySlots = isCompact
+    ? [
+        { x: 0.28, y: 0.66 },
+        { x: 0.17, y: 0.78 },
+        { x: 0.08, y: 0.56 },
+      ]
+    : [
+        { x: 0.29, y: 0.66 },
+        { x: 0.19, y: 0.76 },
+        { x: 0.11, y: 0.58 },
+      ];
   const rearSlots = [
-    { x: 0.11, y: 0.61 },
-    { x: 0.13, y: 0.74 },
-    { x: 0.09, y: 0.68 },
+    { x: 0.08, y: 0.58 },
+    { x: 0.11, y: 0.76 },
+    { x: 0.06, y: 0.68 },
   ];
   let rIdx = 0;
   let bIdx = 0;
@@ -286,6 +331,9 @@ async function beginNewRound(isFirst = false) {
   const cb = State.combat;
   cb.busy = true;
   cb.subMenu = null;
+  cb.pendingAction = null;
+  cb.partyAtkBuff = 1.0;
+  cb.partyDmgReduceBuff = 0;
 
   if (!isFirst) {
     // 回合末異常與弱點遞減
@@ -305,6 +353,7 @@ async function beginNewRound(isFirst = false) {
     if (checkBattleEnd()) return;
   }
 
+  allocateEnemyRoundActions();
   rollEnemyIntents();
   selectFirstAvailableHero();
   focusNextEnemyTarget();
@@ -355,7 +404,19 @@ function selectHero(heroId) {
   const cb = State.combat;
   if (!cb || cb.busy) return;
   const u = cb.party.find((p) => p.id === heroId);
-  if (!u || u.hp <= 0 || u.actedThisRound || u.debuffs.stun > 0) return;
+  if (!u || u.hp <= 0) return;
+
+  // 若正處於「我方目標確認」流程，點擊合法的我方隊友直接執行！
+  if (cb.pendingAction) {
+    const mode = cb.pendingAction.targetMode;
+    if (mode === 'ally_single' || mode === 'ally_all' || (mode === 'self' && heroId === cb.selectedHeroId)) {
+      confirmPendingAction(heroId);
+      return;
+    }
+    return;
+  }
+
+  if (u.actedThisRound || u.debuffs.stun > 0) return;
   cb.selectedHeroId = heroId;
   cb.subMenu = null;
   updateCameraFollow();
@@ -379,8 +440,64 @@ function selectTargetEnemy(enemyId) {
   const e = cb.enemies.find((x) => x.id === enemyId);
   if (!e || e.hp <= 0) return;
   cb.targetEnemyId = enemyId;
+
+  // 若正處於「敵方目標確認」流程，點選敵人直接確認執行！
+  if (cb.pendingAction && (cb.pendingAction.targetMode === 'enemy_single' || cb.pendingAction.targetMode === 'enemy_all')) {
+    confirmPendingAction(enemyId);
+    return;
+  }
+
   SoundFX.click();
   renderCombatUI();
+}
+
+function startTargetPick(category, id, name, targetMode) {
+  const cb = State.combat;
+  if (!cb || cb.busy) return;
+  cb.pendingAction = { category, id, name, targetMode };
+  cb.subMenu = null;
+  SoundFX.click();
+  const modeHint = {
+    enemy_single: '請點擊目標敵人確認施放',
+    enemy_all: '請點擊任一敵人確認（全體生效）',
+    ally_single: '請點擊欲指定之我方隊友確認',
+    ally_all: '請點擊我方任一隊友確認（全隊生效）',
+    self: '請點擊當前行動角色自己確認執行',
+  }[targetMode] || '請點擊高亮目標確認';
+  setCombatLog(`【${name}】${modeHint}（按 ESC 或點取消返回）`);
+  renderCombatUI();
+}
+
+function confirmPendingAction(targetId) {
+  const cb = State.combat;
+  if (!cb || !cb.pendingAction) return;
+  const act = cb.pendingAction;
+  cb.pendingAction = null;
+  performHeroAction(act.category, act.id, targetId);
+}
+
+function cancelTargetPick() {
+  const cb = State.combat;
+  if (!cb || !cb.pendingAction) return;
+  const prevCat = cb.pendingAction.category;
+  cb.pendingAction = null;
+  cb.subMenu = prevCat;
+  SoundFX.click();
+  renderCombatUI();
+}
+
+function attemptFlee() {
+  const cb = State.combat;
+  if (!cb || cb.busy) return;
+  const hasBoss = cb.enemies.some((e) => e.hp > 0 && e.isBoss);
+  if (hasBoss) {
+    showToast('BOSS 戰無法逃跑！');
+    SoundFX.hit();
+    return;
+  }
+  SoundFX.whoosh();
+  showToast('成功撤離戰場，返回歐亞輿圖。');
+  enterMap();
 }
 
 // 水墨兵器 LOGO SVG（攻擊：交鋒長刀／堅守：玄鐵盾紋／閃躲：流風羽刃）
@@ -578,8 +695,8 @@ function runActionQTE(label, aptLevel = 'normal', actionKind = 'attack') {
       subEl.textContent = actionKind === 'attack'
         ? '⚡ 即時 ＋2 能量・觸發【先發制人】'
         : actionKind === 'guard'
-          ? '⚡ 即時 ＋2 能量・觸發【防守反擊＋暈眩】'
-          : '⚡ 即時 ＋2 能量・觸發【無傷＋弱點暴露】';
+          ? '⚡ 即時 ＋1 能量・堅守強化'
+          : '⚡ 即時 ＋1 能量・無傷閃避＋弱點暴露';
     } else if (result === 'good') {
       SoundFX.click();
       wordEl.textContent = '普 通';
@@ -607,7 +724,7 @@ function gainEnergyImmediate(amount) {
 }
 
 // ==================== 我方單拍動作 → 立刻接敵方單拍動作（我→敵交替） ====================
-async function performHeroAction(actionType, payload = null) {
+async function performHeroAction(actionType, payload = null, explicitTargetId = null) {
   const cb = State.combat;
   if (!cb || cb.busy) return;
   const hero = cb.party.find((u) => u.id === cb.selectedHeroId);
@@ -615,6 +732,39 @@ async function performHeroAction(actionType, payload = null) {
 
   cb.busy = true;
   cb.subMenu = null;
+  cb.pendingAction = null;
+
+  // 檢查是否為不消耗本輪行動的「掠陣突襲／援護」（直接發動，發動完仍可繼續操作當前角色！）
+  if (actionType === 'formation') {
+    const fm = cb.formations.find((f) => f.id === payload);
+    if (fm && fm.freeTurn) {
+      fm.left = Math.max(0, fm.left - 1);
+      if (fm.id === 'reserve_oil') {
+        cb.enemies.forEach((e) => {
+          if (e.hp > 0) {
+            e.hp = Math.max(0, e.hp - 26);
+            e.hitFlash = 1.0;
+            e.debuffs.burn = Math.max(e.debuffs.burn, 2);
+            InkVFX.spawnFire(e.curX, e.curY);
+            InkVFX.spawnFloatText(e.curX, e.curY, '-26 灼傷', 'crit');
+          }
+        });
+        SoundFX.drum(125, 0.25, 0.28);
+        showCombatBanner('掠陣突襲・馬拉蓋火油罐！', 950);
+        setCombatLog('場外隊友巴圖閃入擲出火油罐！敵全體受 26 傷並附【灼傷】（不消耗本拍行動）。');
+      } else if (fm.id === 'reserve_wall') {
+        cb.partyDmgReduceBuff = 0.35;
+        SoundFX.insight();
+        showCombatBanner('掠陣援護・騎士鐵壁（本回全隊減傷35%）', 950);
+        setCombatLog('場外歐洲爵士援護進場！本回合我方全體承受傷害 －35%（不消耗本拍行動）。');
+      }
+      cb.busy = false;
+      if (checkBattleEnd()) return;
+      renderCombatUI();
+      return;
+    }
+  }
+
   // 確認行動：角色立刻跨步移至隊伍最前列，準備交鋒！
   hero.actingNow = true;
   updateFormationPositions();
@@ -623,29 +773,31 @@ async function performHeroAction(actionType, payload = null) {
 
   try {
     const nextEnemy = getNextActingEnemy();
-  const wep = getHeroWeapon(hero);
-  const passives = getHeroPassives(hero);
+    const wep = getHeroWeapon(hero);
+    const passives = getHeroPassives(hero);
 
-  let heroStance = null; // { type: 'guard' | 'dodge', qteResult, hero }
-  let preemptReduction = 0; // 先發制人降低敵方本次傷害
+    let heroStance = null; // { type: 'guard', qte, hero }
+    let preemptReduction = 0; // 先發制人降低敵方本次傷害
 
   if (actionType === 'attack') {
     const sk = GAME_DATA.skillPool[payload];
-    if (!sk || sk.cost > cb.energy) { cb.busy = false; renderCombatUI(); return; }
+    if (!sk || sk.cost > cb.energy) { hero.actingNow = false; cb.busy = false; renderCombatUI(); return; }
     cb.energy -= sk.cost;
 
     const qte = await runActionQTE(`${hero.shortName}・${sk.name}`, 'normal', 'attack');
     hero.animOffset.x = 60;
 
+    const chosenId = explicitTargetId || cb.targetEnemyId;
     const targets = sk.scope === 'aoe'
       ? cb.enemies.filter((e) => e.hp > 0)
-      : [cb.enemies.find((e) => e.id === cb.targetEnemyId && e.hp > 0) || cb.enemies.find((e) => e.hp > 0)].filter(Boolean);
+      : [cb.enemies.find((e) => e.id === chosenId && e.hp > 0) || cb.enemies.find((e) => e.hp > 0)].filter(Boolean);
 
     let totalDmg = 0;
     let reactionHit = false;
-    let exploitEnergy = 0;
+    let killCount = 0;
 
     targets.forEach((t) => {
+      const wasAlive = t.hp > 0;
       let mult = sk.mult * (qte === 'perfect' ? 1.25 : qte === 'good' ? 1.0 : 0.8);
       if (sk.cost <= 2 && passives.some((p) => p.id === 'p_flowing')) mult *= 1.35;
       const debuffCnt = Object.values(t.debuffs).filter((v) => v > 0).length;
@@ -655,11 +807,10 @@ async function performHeroAction(actionType, payload = null) {
       if (t.weakTurns > 0) {
         mult *= t.weakMult;
         if (sk.bonusOnWeak) mult *= sk.bonusOnWeak;
-        if (passives.some((p) => p.id === 'p_exploit')) exploitEnergy += 1;
       }
 
       const armorMit = sk.ignoreArmor ? 1.0 : (1 - t.armor);
-      const dmg = Math.round(hero.atk * mult * armorMit);
+      const dmg = Math.round(hero.atk * mult * cb.partyAtkBuff * armorMit);
       t.hp = Math.max(0, t.hp - dmg);
       t.hitFlash = 1.0;
       totalDmg += dmg;
@@ -687,7 +838,7 @@ async function performHeroAction(actionType, payload = null) {
       if (wep.lowCostBurn && sk.cost <= 2) t.debuffs.burn = Math.max(t.debuffs.burn, 2);
 
       // 異常化學反應：【流血】＋【灼傷】＝「血火焚身」
-      if (t.debuffs.bleed > 0 && t.debuffs.burn > 0) {
+      if (t.hp > 0 && t.debuffs.bleed > 0 && t.debuffs.burn > 0) {
         t.hp = Math.max(0, t.hp - 40);
         t.debuffs.bleed = 0;
         t.debuffs.burn = 0;
@@ -695,10 +846,12 @@ async function performHeroAction(actionType, payload = null) {
         InkVFX.spawnFire(t.curX, t.curY);
         InkVFX.spawnFloatText(t.curX, t.curY - 0.06, '血火焚身 -40!', 'crit');
       }
+
+      if (wasAlive && t.hp <= 0) killCount += 1;
     });
 
     if (wep.healOnAct) healLowestAlly(wep.healOnAct, true);
-    let bonusGain = exploitEnergy;
+    let bonusGain = 0;
     if (qte === 'perfect') {
       bonusGain += 2;
       InkVFX.triggerInkFreeze(12);
@@ -706,52 +859,109 @@ async function performHeroAction(actionType, payload = null) {
         preemptReduction = 0.35 + (wep.extraPreemptReduce || 0);
       }
     }
+    if (killCount > 0) {
+      bonusGain += killCount * 2;
+      showCombatBanner(`斬殺敵將！額外 ＋${killCount * 2} 內息！`, 950);
+    }
     const gained = bonusGain > 0 ? gainEnergyImmediate(bonusGain) : 0;
     if (gained > 0) InkVFX.spawnFloatText(hero.curX, hero.curY - 0.04, `⚡+${gained} 內息`, 'energy');
 
     SoundFX.hit();
     const preemptText = preemptReduction > 0 ? `｜【先發制人】敵傷 -${Math.round(preemptReduction * 100)}%` : '';
     const energyText = gained > 0 ? `｜⚡即時 +${gained} 能` : '';
+    const killText = killCount > 0 ? `｜斬殺 ${killCount} 敵！` : '';
     const boomText = reactionHit ? '｜【血火焚身】引爆！' : '';
-    if (preemptReduction > 0) showCombatBanner(`先發制人！即時 +${gained} 能`, 850);
-    setCombatLog(`${hero.shortName}【${sk.name}】造成 ${totalDmg} 傷${preemptText}${energyText}${boomText}`);
+    if (preemptReduction > 0 && killCount === 0) showCombatBanner(`先發制人！即時 +${gained} 能`, 850);
+    setCombatLog(`${hero.shortName}【${sk.name}】造成 ${totalDmg} 傷${killText}${preemptText}${energyText}${boomText}`);
     renderCombatUI();
     await wait(320);
     hero.animOffset.x = 0;
-  } else if (actionType === 'guard') {
-    const qte = await runActionQTE(`${hero.shortName}・堅守前排`, hero.guardApt, 'guard');
-    hero.animOffset.x = 70;
-    if (wep.healOnAct) healLowestAlly(wep.healOnAct, true);
-    let gained = 0;
-    if (qte === 'perfect') gained = gainEnergyImmediate(2);
-    heroStance = { type: 'guard', qte, hero };
-    setCombatLog(`${hero.shortName} 跨前排【堅守】（${APT_META[hero.guardApt].label}）${qte === 'perfect' ? `｜完美！即時 +${gained} 能，準備反擊！` : ''}`);
+  } else if (actionType === 'tactic') {
+    if (payload === 'guard') {
+      const qte = await runActionQTE(`${hero.shortName}・堅守前排`, hero.guardApt, 'guard');
+      hero.animOffset.x = 70;
+      if (wep.healOnAct) healLowestAlly(wep.healOnAct, true);
+      let gained = 0;
+      if (qte === 'perfect') {
+        gained = gainEnergyImmediate(1);
+        if (gained > 0) InkVFX.spawnFloatText(hero.curX, hero.curY - 0.04, `⚡+${gained} 內息`, 'energy');
+      }
+      heroStance = { type: 'guard', qte, hero };
+      const specHint = hero.guardApt === 'good' ? '（擅長堅守・可觸發反擊暈眩）' : '（僅具減傷效果）';
+      setCombatLog(`${hero.shortName} 跨前排【堅守】${specHint}${gained > 0 ? `｜即時 +${gained} 能` : ''}`);
+      renderCombatUI();
+      await wait(240);
+    } else if (payload === 'lure') {
+      const qte = await runActionQTE(`${hero.shortName}・側翼誘敵`, hero.dodgeApt, 'dodge');
+      hero.animOffset.x = -24;
+      hero.animOffset.y = -22;
+      let gained = 0;
+      if (qte === 'perfect') {
+        gained = gainEnergyImmediate(1);
+        if (gained > 0) InkVFX.spawnFloatText(hero.curX, hero.curY - 0.04, `⚡+${gained} 內息`, 'energy');
+      }
+      heroStance = { type: 'lure', qte, hero };
+      setCombatLog(`${hero.shortName} 施展【誘敵】${qte === 'perfect' ? `（完美！無傷閃避並掛弱點｜⚡+${gained} 能）` : '（時機失準，小心敵人轉火隊友！）'}`);
+      renderCombatUI();
+      await wait(240);
+    } else if (payload === 'spec_hero') {
+      cb.energy = Math.max(0, cb.energy - 1);
+      const t = cb.enemies.find((e) => e.id === explicitTargetId && e.hp > 0) || cb.enemies.find((e) => e.hp > 0);
+      if (t) {
+        t.debuffs.armorBreak = Math.max(t.debuffs.armorBreak, 2);
+        preemptReduction = 0.3;
+        InkVFX.spawnPierce(t.curX, t.curY, '#b88b35');
+        InkVFX.spawnFloatText(t.curX, t.curY, '奇謀破勢・破甲!', 'status');
+        SoundFX.insight();
+        setCombatLog(`${hero.shortName} 施展專屬策應【奇謀破勢】：${t.shortName} 陷入【破甲】且敵下拍傷害 －30%！`);
+      }
+      renderCombatUI();
+      await wait(280);
+    } else if (payload === 'spec_friend') {
+      cb.energy = Math.max(0, cb.energy - 1);
+      cb.partyAtkBuff = 1.25;
+      SoundFX.insight();
+      showCombatBanner('草原疾風鼓舞！全隊傷害 ＋25%', 850);
+      setCombatLog(`${hero.shortName} 施展專屬策應【草原疾風鼓舞】：本回合我方所有攻擊傷害 ＋25%！`);
+      renderCombatUI();
+      await wait(280);
+    } else if (payload === 'spec_heroine') {
+      cb.energy = Math.max(0, cb.energy - 1);
+      const ally = cb.party.find((p) => p.id === explicitTargetId && p.hp > 0) || hero;
+      ally.hp = Math.min(ally.maxHp, ally.hp + 32);
+      Object.keys(ally.debuffs).forEach((k) => { ally.debuffs[k] = 0; });
+      InkVFX.spawnFloatText(ally.curX, ally.curY, '+32 解控', 'heal');
+      SoundFX.insight();
+      setCombatLog(`${hero.shortName} 施展專屬策應【拂柳解圍】：為 ${ally.shortName} 回復 32 氣血並解除負面狀態！`);
+      renderCombatUI();
+      await wait(280);
+    }
+  } else if (actionType === 'formation' && payload === 'regroup') {
+    hero.hp = Math.min(hero.maxHp, hero.hp + 24);
+    const g = gainEnergyImmediate(1);
+    InkVFX.spawnFloatText(hero.curX, hero.curY, `+24 ⚡+${g}`, 'heal');
+    SoundFX.insight();
+    setCombatLog(`${hero.shortName} 執行【陣型輪轉・退後調息】，回復 24 氣血並即時 ＋${g} 內息。`);
     renderCombatUI();
-    await wait(240);
-  } else if (actionType === 'dodge') {
-    const qte = await runActionQTE(`${hero.shortName}・側翼閃躲`, hero.dodgeApt, 'dodge');
-    hero.animOffset.x = -24;
-    hero.animOffset.y = -24;
-    let gained = 0;
-    if (qte === 'perfect') gained = gainEnergyImmediate(2);
-    heroStance = { type: 'dodge', qte, hero };
-    setCombatLog(`${hero.shortName} 蓄勢【閃躲】（${APT_META[hero.dodgeApt].label}）${qte === 'perfect' ? `｜完美！即時 +${gained} 能，蓄勢弱點暴露！` : ''}`);
-    renderCombatUI();
-    await wait(240);
+    await wait(280);
   } else if (actionType === 'item') {
     const item = cb.items.find((it) => it.id === payload);
-    if (!item || item.count <= 0) { cb.busy = false; renderCombatUI(); return; }
+    if (!item || item.count <= 0) { hero.actingNow = false; cb.busy = false; renderCombatUI(); return; }
     item.count -= 1;
     if (item.kind === 'heal') {
-      healLowestAlly(item.value, false);
+      const targetAlly = cb.party.find((p) => p.id === explicitTargetId && p.hp > 0) || hero;
+      targetAlly.hp = Math.min(targetAlly.maxHp, targetAlly.hp + item.value);
+      InkVFX.spawnFloatText(targetAlly.curX, targetAlly.curY, `+${item.value}`, 'heal');
       SoundFX.insight();
-      setCombatLog(`${hero.shortName} 使用【${item.name}】，為氣血最低隊友回復 ${item.value} 氣血！`);
+      setCombatLog(`${hero.shortName} 對 ${targetAlly.shortName} 使用【${item.name}】，回復 ${item.value} 氣血！`);
     } else if (item.kind === 'aoe_burn') {
       cb.enemies.forEach((e) => {
         if (e.hp > 0) {
           e.hp = Math.max(0, e.hp - item.value);
+          e.hitFlash = 1.0;
           e.debuffs.burn = Math.max(e.debuffs.burn, 2);
-          spawnSlash(e.curX, e.curY - 0.1, '#d9532f');
+          InkVFX.spawnFire(e.curX, e.curY);
+          InkVFX.spawnFloatText(e.curX, e.curY, `-${item.value} 灼傷`, 'dmg');
         }
       });
       SoundFX.drum(130, 0.22, 0.25);
@@ -759,12 +969,13 @@ async function performHeroAction(actionType, payload = null) {
     } else if (item.kind === 'cleanse') {
       cb.party.forEach((u) => {
         if (u.hp > 0) {
-          u.hp = Math.min(u.maxHp, u.hp + 20);
+          u.hp = Math.min(u.maxHp, u.hp + 22);
           u.debuffs.seal = 0; u.debuffs.blind = 0; u.debuffs.armorBreak = 0;
+          InkVFX.spawnFloatText(u.curX, u.curY, '+22 解控', 'heal');
         }
       });
       SoundFX.insight();
-      setCombatLog(`${hero.shortName} 使用【${item.name}】，全隊回復 20 氣血並解除負面狀態！`);
+      setCombatLog(`${hero.shortName} 使用【${item.name}】，全隊回復 22 氣血並解除負面狀態！`);
     }
     renderCombatUI();
     await wait(320);
@@ -820,10 +1031,11 @@ async function performHeroAction(actionType, payload = null) {
 
 async function resolveSingleEnemyTurn(enemy, heroStance, preemptReduction) {
   const cb = State.combat;
-  enemy.actedThisRound = true;
+  enemy.actionsLeft = Math.max(0, enemy.actionsLeft - 1);
+  if (enemy.actionsLeft === 0) enemy.actedThisRound = true;
 
   if (enemy.debuffs.stun > 0) {
-    showCombatBanner(`${enemy.shortName} 暈眩跳過輪次！`, 750);
+    showCombatBanner(`${enemy.shortName} 暈眩跳過此拍！`, 750);
     setCombatLog(`${enemy.name} 處於【暈眩】，本拍無法出手！`);
     renderCombatUI();
     await wait(420);
@@ -834,8 +1046,18 @@ async function resolveSingleEnemyTurn(enemy, heroStance, preemptReduction) {
   enemy.animOffset.x = -58;
   renderCombatUI();
 
-  let baseDmg = Math.round(intent.dmg * (1 - preemptReduction));
+  // 若為補位多動（殘餘雜兵急躁反撲），追加拍傷害降至 ×0.8；同時套用掠陣鐵壁減傷
+  const bonusScale = (!enemy.isBoss && enemy.isBonusAction) ? 0.8 : 1.0;
+  let baseDmg = Math.round(intent.dmg * bonusScale * (1 - preemptReduction) * (1 - cb.partyDmgReduceBuff));
   if (enemy.debuffs.blind > 0 && Math.random() < 0.45) baseDmg = Math.round(baseDmg * 0.35);
+
+  // 若該敵人本回合還有剩餘動數，立刻幫它換下一拍意圖
+  if (enemy.actionsLeft > 0) {
+    enemy.isBonusAction = true;
+    enemy.nextIntent = State.difficulty === 'hard'
+      ? enemy.pattern[Math.floor(Math.random() * enemy.pattern.length)]
+      : enemy.pattern[(enemy.intentIdx++) % enemy.pattern.length];
+  }
 
   const aliveAllies = cb.party.filter((u) => u.hp > 0);
   if (aliveAllies.length === 0) return;
@@ -851,7 +1073,8 @@ async function resolveSingleEnemyTurn(enemy, heroStance, preemptReduction) {
     const taken = Math.max(2, Math.round(baseDmg * (1 - reduce)));
     h.hp = Math.max(0, h.hp - taken);
 
-    if (heroStance.qte === 'perfect') {
+    // 僅「★擅長堅守」的角色在完美堅守時才觸發防守反擊＋暈眩；其餘角色僅能減傷
+    if (heroStance.qte === 'perfect' && h.guardApt === 'good') {
       const counterDmg = Math.round(32 * apt.counterMult * wallBonus);
       enemy.hp = Math.max(0, enemy.hp - counterDmg);
       enemy.hitFlash = 1.0;
@@ -861,41 +1084,35 @@ async function resolveSingleEnemyTurn(enemy, heroStance, preemptReduction) {
       InkVFX.triggerInkFreeze(12);
       InkVFX.spawnFloatText(enemy.curX, enemy.curY, `反擊 -${counterDmg} 暈眩!`, 'crit');
       showCombatBanner(`防守反擊！${enemy.shortName} 暈眩！`, 900);
-      setCombatLog(`${h.shortName} 堅守扛下【${intent.label}】（僅損 ${taken} 血），反擊造成 ${counterDmg} 傷並使其【暈眩】！`);
+      setCombatLog(`${h.shortName}（擅長堅守）完美扛下【${intent.label}】（僅損 ${taken} 血），反擊造成 ${counterDmg} 傷並使其【暈眩】！`);
     } else {
       h.hitFlash = 1.0;
       InkVFX.spawnGuardWave(h.curX, h.curY);
-      InkVFX.spawnFloatText(h.curX, h.curY, `-${taken}`, 'dmg');
+      InkVFX.spawnFloatText(h.curX, h.curY, `減傷 -${taken}`, 'dmg');
       SoundFX.hit();
-      setCombatLog(`${h.shortName} 前排堅守扛下【${intent.label}】，受 ${taken} 傷（保護後排隊友）。`);
+      setCombatLog(`${h.shortName} 前排堅守減傷，承受 ${taken} 傷（${h.guardApt === 'good' ? '未觸發完美反擊' : '非擅長堅守角，僅具減傷效果'}）。`);
     }
-  } else if (heroStance && heroStance.type === 'dodge') {
+  } else if (heroStance && heroStance.type === 'lure') {
     const h = heroStance.hero;
     const apt = APT_META[h.dodgeApt];
-    if (intent.kind === 'single') {
-      if (heroStance.qte === 'perfect') {
-        enemy.weakTurns = 2;
-        enemy.weakMult = apt.weakMult;
-        showCombatBanner(`完美閃躲！${enemy.shortName} 弱點暴露 ×${apt.weakMult}！`, 950);
-        setCombatLog(`${h.shortName} 無傷閃開【${intent.label}】！${enemy.name} 陷入 2 回合【弱點暴露（承傷×${apt.weakMult}）】！`);
-      } else {
-        const taken = Math.round(baseDmg * (heroStance.qte === 'good' ? 0.45 : 0.9));
-        h.hp = Math.max(0, h.hp - taken);
-        SoundFX.hit();
-        setCombatLog(`${h.shortName} 閃躲時機稍差，遭【${intent.label}】擦傷 ${taken} 血。`);
-      }
+    if (heroStance.qte === 'perfect') {
+      // 誘敵 QTE 完美成功：無傷閃避＋觸發 2 回合【弱點暴露】
+      enemy.weakTurns = 2;
+      enemy.weakMult = apt.weakMult;
+      InkVFX.triggerInkFreeze(10);
+      InkVFX.spawnFloatText(enemy.curX, enemy.curY, `弱點暴露 ×${apt.weakMult}!`, 'crit');
+      showCombatBanner(`誘敵成功！無傷閃避＋弱點暴露 ×${apt.weakMult}！`, 950);
+      setCombatLog(`${h.shortName} 誘敵完美閃避【${intent.label}】，${enemy.name} 陷入 2 回合【弱點暴露（承傷×${apt.weakMult}）】！`);
     } else {
-      // 敵出【廣域攻】時，閃躲只救自己，其餘隊友仍吃傷（凸顯堅守保隊友的價值！）
-      aliveAllies.forEach((u) => {
-        if (u.id === h.id && heroStance.qte === 'perfect') return;
-        u.hp = Math.max(0, u.hp - baseDmg);
-      });
-      if (heroStance.qte === 'perfect') {
-        enemy.weakTurns = 2;
-        enemy.weakMult = apt.weakMult;
-      }
+      // 誘敵 QTE 失敗懲罰：敵人識破誘敵，隨機改打我方任一存活隊友！
+      const rndTarget = aliveAllies[Math.floor(Math.random() * aliveAllies.length)];
+      rndTarget.hp = Math.max(0, rndTarget.hp - baseDmg);
+      rndTarget.hitFlash = 1.0;
+      if (intent.debuff) rndTarget.debuffs[intent.debuff] = Math.max(rndTarget.debuffs[intent.debuff], 2);
+      InkVFX.spawnSlash(rndTarget.curX, rndTarget.curY - 0.08, '#9e221b', false);
+      InkVFX.spawnFloatText(rndTarget.curX, rndTarget.curY, `誘敵失敗 -${baseDmg}`, 'dmg');
       SoundFX.hit();
-      setCombatLog(`${enemy.name} 發動【${intent.label}】！${h.shortName} 自行閃開並掛弱點，但後排隊友仍承受 ${baseDmg} 傷！`);
+      setCombatLog(`${h.shortName} 誘敵失手！${enemy.name} 識破意圖，隨機改擊 ${rndTarget.shortName} 造成 ${baseDmg} 傷！`);
     }
   } else {
     // 沒有堅守／閃躲（我方本拍選擇攻擊或道具）
@@ -966,26 +1183,38 @@ function renderCombatUI() {
     ? '交鋒結算中…'
     : `我方輪次（尚餘 ${availHeroes.length} 人未動）｜下拍敵手：${nextEnemy ? nextEnemy.shortName : '無'}`;
 
-  // 1. 我方 3 人畫布血條 ＋ 選中頭頂箭頭
+  // 1. 我方 3 人畫布血條 ＋ 選中頭頂箭頭 ＋ 統一目標確認高亮
   const pWrap = $('#party-hud');
   pWrap.innerHTML = '';
   const W = CombatCanvas.c ? CombatCanvas.c.width : window.innerWidth;
   const camShiftPct = (CombatCanvas.camX / W) * 100;
+  const pending = cb.pendingAction;
 
   cb.party.forEach((u) => {
     const isSel = !cb.busy && u.id === cb.selectedHeroId && !u.actedThisRound && u.hp > 0;
+    const isAllyPick = Boolean(
+      pending && !cb.busy && u.hp > 0 && (
+        pending.targetMode === 'ally_single' ||
+        pending.targetMode === 'ally_all' ||
+        (pending.targetMode === 'self' && u.id === cb.selectedHeroId)
+      )
+    );
     const el = document.createElement('div');
     el.className = 'stage-plate';
     if (u.hp <= 0) el.classList.add('dead');
     else if (u.actedThisRound) el.classList.add('acted');
     if (isSel) el.classList.add('selected');
+    if (isAllyPick) el.classList.add('ally-pickable');
 
     el.dataset.unitId = u.id;
     el.style.left = `calc(${u.curX * 100}% + ${camShiftPct}%)`;
     el.style.top = `${(u.curY + 0.025) * 100}%`;
+    const allyReticleText = pending
+      ? (pending.targetMode === 'self' ? '點擊確認(自身)' : pending.targetMode === 'ally_all' ? '全隊確認' : '點擊指定')
+      : '';
     el.innerHTML = `
-      <div class="unit-hitbox" title="點擊切換操作 ${u.name}"></div>
-      ${isSel ? `<div class="hero-select-arrow"><span>行動中</span></div>` : ''}
+      <div class="unit-hitbox" title="${isAllyPick ? `點擊確認【${pending.name}】` : `點擊切換操作 ${u.name}`}"></div>
+      ${isAllyPick ? `<div class="target-reticle">${allyReticleText}</div>` : (isSel ? `<div class="hero-select-arrow"><span>行動中</span></div>` : '')}
       <div class="plate-name">
         <span style="color:${u.colorHex}">● ${u.shortName}</span>
         <span>${Math.max(0, u.hp)}/${u.maxHp}</span>
@@ -998,30 +1227,49 @@ function renderCombatUI() {
     pWrap.appendChild(el);
   });
 
-  // 2. 敵方 1～3 人血條 ＋ 頭頂清晰意圖與 NEXT 標示
+  // 2. 敵方 1～3 人血條 ＋ 頭頂清晰意圖（選取敵方目標時亮起紅金鎖定準星！）
   const eWrap = $('#enemy-hud');
   eWrap.innerHTML = '';
+  const pickBanner = $('#target-pick-banner');
+  if (pickBanner) {
+    if (pending && !cb.busy) {
+      pickBanner.classList.remove('hidden');
+      const labels = {
+        enemy_single: `【${pending.name}】請點擊目標敵人確認`,
+        enemy_all: `【${pending.name}】點擊任一敵人確認（全體生效）`,
+        ally_single: `【${pending.name}】請點擊我方目標隊友確認`,
+        ally_all: `【${pending.name}】點擊我方任一隊友確認（全隊生效）`,
+        self: `【${pending.name}】請點擊自己確認執行`,
+      };
+      $('#target-pick-text').textContent = labels[pending.targetMode] || `請點擊高亮目標確認【${pending.name}】`;
+    } else {
+      pickBanner.classList.add('hidden');
+    }
+  }
+
   cb.enemies.forEach((e) => {
     if (e.hp <= 0) return;
     const isNext = nextEnemy && nextEnemy.id === e.id;
     const isTarget = cb.targetEnemyId === e.id;
+    const isPickable = Boolean(pending && !cb.busy && (pending.targetMode === 'enemy_single' || pending.targetMode === 'enemy_all'));
     const el = document.createElement('div');
-    el.className = `stage-plate enemy-plate ${isTarget ? 'targeted' : ''}`;
+    el.className = `stage-plate enemy-plate ${isTarget ? 'targeted' : ''} ${isPickable ? 'pickable' : ''}`;
     el.dataset.unitId = e.id;
     el.style.left = `calc(${e.curX * 100}% + ${camShiftPct}%)`;
     el.style.top = `${(e.curY + 0.025) * 100}%`;
 
     let intentText = '';
-    if (e.actedThisRound) intentText = '本輪已動';
+    if (e.actionsLeft <= 0) intentText = '本輪已動';
     else if (e.debuffs.stun > 0) intentText = '【暈眩中】';
-    else if (State.difficulty === 'hard') intentText = isNext ? 'NEXT・【？】未知變招' : '【？】未知';
-    else intentText = `${isNext ? 'NEXT・' : ''}${e.nextIntent ? e.nextIntent.label : ''}`;
+    else if (State.difficulty === 'hard') intentText = isNext ? `NEXT・【？】未知(餘${e.actionsLeft}動)` : `【？】未知(餘${e.actionsLeft}動)`;
+    else intentText = `${isNext ? 'NEXT・' : ''}${e.nextIntent ? e.nextIntent.label : ''}${e.actionsLeft > 1 ? ` (×${e.actionsLeft})` : ''}`;
 
     el.innerHTML = `
-      <div class="unit-hitbox" title="點擊鎖定目標：${e.name}"></div>
+      <div class="unit-hitbox" title="${isPickable ? `點擊確認【${pending.name}】` : `點擊鎖定目標：${e.name}`}"></div>
+      ${isPickable ? `<div class="target-reticle">${pending.targetMode === 'enemy_all' ? '全體鎖定' : '點擊確認'}</div>` : ''}
       <div class="enemy-overhead-intent">
         ${e.weakTurns > 0 ? `<div class="weakpoint-pill">弱點暴露 ×${e.weakMult} (${e.weakTurns}回)</div>` : ''}
-        <div class="intent-chip ${isNext ? 'next-up' : e.actedThisRound ? 'acted-chip' : ''}">${intentText}</div>
+        <div class="intent-chip ${isNext ? 'next-up' : e.actionsLeft <= 0 ? 'acted-chip' : ''}">${intentText}</div>
       </div>
       <div class="plate-name">
         <span style="color:#8c231c">${e.isBoss ? '★ ' : ''}${e.shortName}</span>
@@ -1039,12 +1287,11 @@ function renderCombatUI() {
   const drawer = $('#sub-drawer');
   const activeHero = cb.party.find((u) => u.id === cb.selectedHeroId);
 
-  if (cb.busy || !activeHero || activeHero.hp <= 0 || activeHero.actedThisRound) {
+  if (cb.busy || cb.pendingAction || !activeHero || activeHero.hp <= 0 || activeHero.actedThisRound) {
     diamond.classList.add('hidden');
     drawer.classList.add('hidden');
   } else {
     diamond.classList.remove('hidden');
-    // 跟隨選中角色高度與位置平滑移動，但橫向強制保持在整個我方隊伍群右側安全距離外（不遮擋任何隊友）
     const isCompact = window.innerHeight <= 540 || window.innerWidth <= 960;
     const partyRightEdge = Math.max(...cb.party.filter((p) => p.hp > 0).map((p) => p.targetX)) * 100;
     const safeMinLeft = partyRightEdge + (isCompact ? 8 : 9);
@@ -1054,8 +1301,12 @@ function renderCombatUI() {
     diamond.style.left = `${anchorLeftPct}%`;
     diamond.style.top = `${anchorTopPct}%`;
 
-    const gApt = APT_META[activeHero.guardApt];
-    const dApt = APT_META[activeHero.dodgeApt];
+    const fleeBtn = $('#btn-flee-battle');
+    const hasBoss = cb.enemies.some((e) => e.hp > 0 && e.isBoss);
+    if (fleeBtn) {
+      fleeBtn.disabled = hasBoss;
+      fleeBtn.textContent = hasBoss ? '逃跑(禁)' : '逃跑';
+    }
     let orbsHtml = '';
     for (let i = 0; i < cb.energyCap; i++) {
       orbsHtml += `<div class="orb-v2 ${i < cb.energy ? 'solid' : ''}"></div>`;
@@ -1070,32 +1321,32 @@ function renderCombatUI() {
       </div>
       <button class="diamond-btn pos-top" id="dm-atk">
         <span class="key-cap">W</span>
-        <strong>攻擊</strong>
-        <span class="apt-tag" style="color:#9e221b">先發制人</span>
+        <strong>技</strong>
+        <span class="apt-tag" style="color:#9e221b">武學招式</span>
       </button>
-      <button class="diamond-btn pos-left" id="dm-guard">
+      <button class="diamond-btn pos-left" id="dm-tactic">
         <span class="key-cap">A</span>
-        <strong>堅守 0費</strong>
-        <span class="apt-tag ${gApt.cls}">${gApt.label}</span>
+        <strong>策</strong>
+        <span class="apt-tag" style="color:#1e7a4c">堅守／誘敵</span>
       </button>
-      <button class="diamond-btn pos-right" id="dm-dodge">
+      <button class="diamond-btn pos-right" id="dm-item">
         <span class="key-cap">D</span>
-        <strong>閃躲 0費</strong>
-        <span class="apt-tag ${dApt.cls}">${dApt.label}</span>
+        <strong>輔</strong>
+        <span class="apt-tag" style="color:#4c5870">道具輔助</span>
       </button>
-      <button class="diamond-btn pos-bottom" id="dm-item">
+      <button class="diamond-btn pos-bottom" id="dm-form">
         <span class="key-cap">S</span>
-        <strong>道具 0費</strong>
-        <span class="apt-tag" style="color:#4c5870">即時輔助</span>
+        <strong>陣</strong>
+        <span class="apt-tag" style="color:#7a5c1e">掠陣調息</span>
       </button>
     `;
 
     $('#dm-atk').onclick = () => { cb.subMenu = cb.subMenu === 'attack' ? null : 'attack'; SoundFX.click(); renderCombatUI(); };
-    $('#dm-guard').onclick = () => performHeroAction('guard');
-    $('#dm-dodge').onclick = () => performHeroAction('dodge');
+    $('#dm-tactic').onclick = () => { cb.subMenu = cb.subMenu === 'tactic' ? null : 'tactic'; SoundFX.click(); renderCombatUI(); };
     $('#dm-item').onclick = () => { cb.subMenu = cb.subMenu === 'item' ? null : 'item'; SoundFX.click(); renderCombatUI(); };
+    $('#dm-form').onclick = () => { cb.subMenu = cb.subMenu === 'formation' ? null : 'formation'; SoundFX.click(); renderCombatUI(); };
 
-    // 次選單（緊貼菱形選單右側跟隨展開）
+    // 全部 4 格統一展開次選單 → 點選項目後一律進入「點擊目標確認」流程！
     const drawerOffsetPx = isCompact ? 168 : 220;
     if (cb.subMenu === 'attack') {
       drawer.classList.remove('hidden');
@@ -1105,7 +1356,7 @@ function renderCombatUI() {
       const wep = getHeroWeapon(activeHero);
       drawer.innerHTML = `
         <div class="sub-drawer-head">
-          <span>${activeHero.shortName}・武學招式（${wep.name}）</span>
+          <span>【技】${activeHero.shortName}・${wep.name}</span>
           <span style="cursor:pointer" id="btn-close-sub">✕</span>
         </div>
         <div class="sub-drawer-list">
@@ -1123,15 +1374,50 @@ function renderCombatUI() {
       `;
       $('#btn-close-sub').onclick = () => { cb.subMenu = null; renderCombatUI(); };
       drawer.querySelectorAll('.sub-opt-btn').forEach((b) => {
-        b.onclick = () => performHeroAction('attack', b.dataset.sk);
+        const sk = GAME_DATA.skillPool[b.dataset.sk];
+        b.onclick = () => startTargetPick('attack', sk.id, sk.name, sk.scope === 'aoe' ? 'enemy_all' : 'enemy_single');
       });
+    } else if (cb.subMenu === 'tactic') {
+      drawer.classList.remove('hidden');
+      drawer.style.left = `calc(${anchorLeftPct}% + ${drawerOffsetPx}px)`;
+      drawer.style.top = `${anchorTopPct}%`;
+      const spec = GAME_DATA.heroTacticSpecs[activeHero.id];
+      const specDisabled = spec && spec.cost > cb.energy;
+      drawer.innerHTML = `
+        <div class="sub-drawer-head">
+          <span>【策】堅守・誘敵・角色專屬</span>
+          <span style="cursor:pointer" id="btn-close-sub">✕</span>
+        </div>
+        <div class="sub-drawer-list">
+          <button class="sub-opt-btn" id="tac-guard">
+            <div class="sub-opt-top"><span>堅守（我方全體）</span><span class="${APT_META[activeHero.guardApt].cls}">${activeHero.guardApt === 'good' ? '★反擊暈' : '僅減傷'}</span></div>
+            <div class="sub-opt-tip">替全隊扛傷減免；完美 QTE ＋1 能${activeHero.guardApt === 'good' ? '並反擊暈眩' : ''}</div>
+          </button>
+          <button class="sub-opt-btn" id="tac-lure">
+            <div class="sub-opt-top"><span>誘敵（指定自身）</span><span class="${APT_META[activeHero.dodgeApt].cls}">${APT_META[activeHero.dodgeApt].label}</span></div>
+            <div class="sub-opt-tip">完美 QTE 無傷＋2回弱點暴露＋1能；失敗敵人隨機打我方一人</div>
+          </button>
+          ${spec ? `
+            <button class="sub-opt-btn" id="tac-spec" ${specDisabled ? 'disabled' : ''}>
+              <div class="sub-opt-top"><span>★ ${spec.name}</span><span>${spec.cost} 費</span></div>
+              <div class="sub-opt-tip">${spec.tip}</div>
+            </button>
+          ` : ''}
+        </div>
+      `;
+      $('#btn-close-sub').onclick = () => { cb.subMenu = null; renderCombatUI(); };
+      $('#tac-guard').onclick = () => startTargetPick('tactic', 'guard', '堅守', 'ally_all');
+      $('#tac-lure').onclick = () => startTargetPick('tactic', 'lure', '誘敵', 'self');
+      if (spec) {
+        $('#tac-spec').onclick = () => startTargetPick('tactic', spec.id, spec.name, spec.targetMode);
+      }
     } else if (cb.subMenu === 'item') {
       drawer.classList.remove('hidden');
       drawer.style.left = `calc(${anchorLeftPct}% + ${drawerOffsetPx}px)`;
       drawer.style.top = `${anchorTopPct}%`;
       drawer.innerHTML = `
         <div class="sub-drawer-head">
-          <span>隨身道具（0 費・免 QTE）</span>
+          <span>【輔】隨身戰術道具</span>
           <span style="cursor:pointer" id="btn-close-sub">✕</span>
         </div>
         <div class="sub-drawer-list">
@@ -1145,7 +1431,31 @@ function renderCombatUI() {
       `;
       $('#btn-close-sub').onclick = () => { cb.subMenu = null; renderCombatUI(); };
       drawer.querySelectorAll('.sub-opt-btn').forEach((b) => {
-        b.onclick = () => performHeroAction('item', b.dataset.it);
+        const it = cb.items.find((x) => x.id === b.dataset.it);
+        b.onclick = () => startTargetPick('item', it.id, it.name, it.targetMode);
+      });
+    } else if (cb.subMenu === 'formation') {
+      drawer.classList.remove('hidden');
+      drawer.style.left = `calc(${anchorLeftPct}% + ${drawerOffsetPx}px)`;
+      drawer.style.top = `${anchorTopPct}%`;
+      drawer.innerHTML = `
+        <div class="sub-drawer-head">
+          <span>【陣】場外掠陣與陣型調息</span>
+          <span style="cursor:pointer" id="btn-close-sub">✕</span>
+        </div>
+        <div class="sub-drawer-list">
+          ${cb.formations.map((fm) => `
+            <button class="sub-opt-btn" data-fm="${fm.id}" ${fm.left <= 0 ? 'disabled' : ''}>
+              <div class="sub-opt-top"><span>${fm.name}</span><span>${fm.limit < 50 ? `餘 ${fm.left}` : '常駐'}</span></div>
+              <div class="sub-opt-tip">${fm.tip}</div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      $('#btn-close-sub').onclick = () => { cb.subMenu = null; renderCombatUI(); };
+      drawer.querySelectorAll('.sub-opt-btn').forEach((b) => {
+        const fm = cb.formations.find((x) => x.id === b.dataset.fm);
+        b.onclick = () => startTargetPick('formation', fm.id, fm.name, fm.targetMode);
       });
     } else {
       drawer.classList.add('hidden');
@@ -1169,7 +1479,7 @@ function renderBuildModal() {
   cb.party.forEach((u) => {
     const b = document.createElement('button');
     b.className = `ink-btn small ${u.id === cb.buildHeroId ? 'crimson' : 'ghost'}`;
-    b.textContent = `${u.shortName}（守${APT_META[u.guardApt].label[0]}/閃${APT_META[u.dodgeApt].label[0]}）`;
+    b.textContent = `${u.shortName}（${u.guardApt === 'good' ? '★擅長堅守' : '堅守僅減傷'}）`;
     b.onclick = () => { cb.buildHeroId = u.id; renderBuildModal(); };
     tabs.appendChild(b);
   });
@@ -1443,8 +1753,11 @@ function loopCombatCanvas() {
     drawRegionalLandmark(ctx, W, H, cb.themeId);
   }
 
-  // 依視窗高度自適應縮放角色尺寸（確保手機橫版 390px 高時比例協調）
-  const charScaleFactor = Math.min(1, Math.max(0.62, H / 680));
+  // 依視窗高度自適應縮放角色尺寸（手機橫版進一步縮至適中比例，人物間距更清爽）
+  const isCompact = H <= 540 || W <= 960;
+  const charScaleFactor = isCompact
+    ? Math.min(0.68, Math.max(0.48, H / 620))
+    : Math.min(1, Math.max(0.65, H / 680));
   const camShiftPct = (CombatCanvas.camX / W) * 100;
 
   // 我方 3 人（高精度水墨立繪 multiply 融入 ＋ 呼吸微動 ＋ 衝刺殘影 ＋ 受擊閃光）
@@ -1509,14 +1822,21 @@ window.addEventListener('keydown', (ev) => {
   if (!$('#qte-overlay').classList.contains('hidden')) return;
 
   const k = ev.key.toLowerCase();
+  if (cb.pendingAction) {
+    if (k === 'escape') cancelTargetPick();
+    return;
+  }
   if (k === 'q') cycleHero(-1);
   else if (k === 'e') cycleHero(1);
   else if (k === 'w') { cb.subMenu = 'attack'; SoundFX.click(); renderCombatUI(); }
-  else if (k === 'a') performHeroAction('guard');
-  else if (k === 'd') performHeroAction('dodge');
-  else if (k === 's') { cb.subMenu = 'item'; SoundFX.click(); renderCombatUI(); }
+  else if (k === 'a') { cb.subMenu = 'tactic'; SoundFX.click(); renderCombatUI(); }
+  else if (k === 'd') { cb.subMenu = 'item'; SoundFX.click(); renderCombatUI(); }
+  else if (k === 's') { cb.subMenu = 'formation'; SoundFX.click(); renderCombatUI(); }
   else if (k === 'escape') { cb.subMenu = null; renderCombatUI(); }
 });
+
+$('#btn-cancel-target').onclick = cancelTargetPick;
+$('#btn-flee-battle').onclick = attemptFlee;
 
 // ==================== 工具鈕綁定 ====================
 $('#btn-open-build').onclick = openBuildModal;
@@ -1539,4 +1859,25 @@ $('#btn-combat-diff').onclick = () => {
 $('#btn-combat-assist').onclick = () => {
   $('#btn-toggle-assist').click();
   if (State.combat) renderCombatUI();
+};
+$('#btn-fullscreen').onclick = async () => {
+  try {
+    if (!document.fullscreenElement) {
+      const el = document.documentElement;
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+        $('#btn-fullscreen').textContent = '退出全螢幕';
+      } else {
+        showToast('iOS Safari 不開放網頁全螢幕，請點「分享 → 加入主畫面」開啟即可全螢幕！');
+      }
+    } else {
+      await document.exitFullscreen();
+      $('#btn-fullscreen').textContent = '全螢幕';
+    }
+  } catch (e) {
+    showToast('此瀏覽器限制全螢幕（iOS 請使用「加入主畫面」開啟）。');
+  }
 };

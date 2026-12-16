@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>BloodWolf 試玩原型 v0.7 — 橫卷潑墨 × 4格菱形選單 × 我敵交替快慢刀 QTE</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -132,10 +134,12 @@
 
     <!-- 右上角：極簡懸浮工具鈕 -->
     <div class="combat-corner-tools">
+      <button class="float-pill" id="btn-fullscreen" title="切換全螢幕（Android 支援一鍵全螢幕；iOS 請用加入主畫面）">全螢幕</button>
       <button class="float-pill" id="btn-cycle-theme" title="切換歐亞地域水墨彩度與景觀">景觀：<span id="theme-label">漠北雪原</span></button>
       <button class="float-pill" id="btn-open-build" title="自由混搭武學心格與切換兵器賦能">兵器／心格</button>
       <button class="float-pill" id="btn-combat-diff">難度：<span id="combat-diff-label">一般</span></button>
       <button class="float-pill" id="btn-combat-assist">見招輔助：<span id="combat-assist-label">關</span></button>
+      <button class="float-pill" id="btn-flee-battle" title="一般遭遇戰可撤離；BOSS戰禁用">逃跑</button>
       <button class="float-pill" id="btn-retreat-map">輿圖</button>
     </div>
 
@@ -174,6 +178,12 @@
     </div>
 
     <div id="combat-banner" class="combat-banner hidden"></div>
+
+    <!-- 選取攻擊目標提示條 -->
+    <div id="target-pick-banner" class="target-pick-banner hidden">
+      <span id="target-pick-text">請點擊目標敵人施放招式</span>
+      <button class="float-pill" id="btn-cancel-target">取消 (ESC)</button>
+    </div>
 
     <!-- 全螢幕巨幅水墨開場「戰」與「第 X 回合」提示 -->
     <div id="stage-callout" class="stage-callout hidden">
