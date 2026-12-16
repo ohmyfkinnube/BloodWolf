@@ -93,10 +93,32 @@ const SoundFX = (() => {
     });
   }
 
+  function hit() {
+    drum(135, 0.18, 0.24);
+    pluck(196, 0.16, 0.12);
+  }
+
+  function whoosh() {
+    const c = ensureCtx();
+    if (!c) return;
+    const now = c.currentTime;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(120, now + 0.22);
+    g.gain.setValueAtTime(0.08, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(g);
+    g.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
   function toggle() {
     enabled = !enabled;
     return enabled;
   }
 
-  return { click, pluck, merge, parry, drum, insight, toggle, isEnabled: () => enabled };
+  return { click, pluck, merge, parry, hit, whoosh, drum, insight, toggle, isEnabled: () => enabled };
 })();

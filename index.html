@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BloodWolf 試玩原型 v0.3 — 10點共享能量資源管理戰鬥</title>
+  <title>BloodWolf 試玩原型 v0.7 — 橫卷潑墨 × 4格菱形選單 × 我敵交替快慢刀 QTE</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -24,6 +24,9 @@
       <button class="ink-btn" id="btn-open-deduction" title="碎片情報推理板">
         江湖密卷 <span class="badge-count" id="badge-clues">0</span>
       </button>
+      <button class="ink-btn" id="btn-cycle-difficulty" title="切換簡單(AUTO)/一般(顯意圖)/困難(全盲猜)">
+        難度：<span id="difficulty-label">一般（顯意圖）</span>
+      </button>
       <button class="ink-btn ghost" id="btn-toggle-assist" title="切換主動反應 QTE 或純策略自動判定">
         見招輔助：<span id="assist-label">關</span>
       </button>
@@ -34,22 +37,22 @@
   <!-- ==================== 畫面 0：標題畫面 ==================== -->
   <section id="screen-title" class="screen active">
     <div class="title-wrap">
-      <div class="vertical-subtitle">BLOODWOLF PROTOTYPE v0.3・西元一二七五年</div>
+      <div class="vertical-subtitle">BLOODWOLF PROTOTYPE v0.7・西元一二七五年</div>
       <h1 class="main-title">長生天下的異瞳</h1>
       <p class="title-desc">
-        <strong>v0.3 共享 10 點能量戰鬥實機試玩</strong>：類似《爐石戰記》的直覺費用管理，<br />
-        每回合全隊共享 10 點內息，3 人依序分配高費奧義、低費輕招與 1 費防守／閃躲反制！
+        <strong>v0.7 我→敵交替輪次 ＋ 角色身旁 4 格菱形選單 ＋ 攻守閃 QTE 即時回能</strong>：<br />
+        一次專注操作一名角色，依角色「堅守／閃躲適性」應對 1～3 名敵人；困難模式解鎖隱藏意圖＋魂系快慢刀變速 QTE！
       </p>
       <div class="title-actions">
-        <button class="ink-btn crimson large" id="btn-quick-combat">直接進入 v0.3 戰鬥試玩（枯骨峽）</button>
+        <button class="ink-btn crimson large" id="btn-quick-combat">直接進入 v0.7 橫卷水墨戰鬥試玩</button>
         <button class="ink-btn primary large" id="btn-start-game">從序幕「謎之音問答」開始</button>
         <button class="ink-btn large" id="btn-skip-to-map">進入歐亞水墨輿圖</button>
       </div>
       <div class="title-hints">
-        <span>① 每回合 10 點共享能量（剩餘最多結轉 +2 點至下回合）</span>
-        <span>② 點擊順序決定起手連招加成</span>
-        <span>③ 1 費防守反彈擊暈 / 1 費閃躲特效回能</span>
-        <span>④ 敵人【破】克防守、【廣】克閃躲、【蓄】須打斷</span>
+        <span>① 我→敵→我→敵 交替循環（單輪每人 1 動，自由選擇誰先出手）</span>
+        <span>② 手把友善「4 格菱形選單」：攻擊（先發制人）／堅守（反擊暈）／閃躲（1.5倍易傷）／道具</span>
+        <span>③ 取消敵方能量；堅守／閃躲 0 費，完美 QTE 即時＋2 能量</span>
+        <span>④ 困難模式隱藏意圖＋隨機變招＋快慢刀變速 QTE</span>
       </div>
     </div>
   </section>
@@ -116,68 +119,100 @@
     </div>
   </div>
 
-  <!-- ==================== 畫面 4：v0.3 共享 10 點能量戰鬥 ==================== -->
-  <section id="screen-combat" class="screen">
-    <!-- 頂部：戰役資訊 ＋ 敵方意圖預告 -->
-    <div class="combat-top">
-      <div class="combat-title-wrap">
-        <span class="seal-badge small">演武 v0.3</span>
-        <span id="combat-title">枯骨峽夜襲戰</span>
-        <span class="combat-tactic-badge" id="combat-tactic-badge"></span>
-      </div>
-      <div class="intent-banner" id="enemy-intent-banner"></div>
-      <button class="ink-btn small ghost" id="btn-retreat-map">返回輿圖</button>
+  <!-- ==================== 畫面 4：v0.7 橫卷潑墨戰鬥（我→敵交替 × 4格菱形選單 × 快慢刀QTE） ==================== -->
+  <section id="screen-combat" class="screen combat-fullscreen">
+    <!-- 全畫面 2.5D 水墨戰場畫布 -->
+    <canvas id="combat-canvas"></canvas>
+
+    <!-- 左上角：極簡回合與輪次狀態 -->
+    <div class="round-status-pill" id="round-status-pill">
+      <span class="seal-badge small" id="combat-round-badge">第 1 回合</span>
+      <span id="combat-phase-text">我方輪次：點選待命角色出手（鍵盤 Q/E 切換）</span>
     </div>
 
-    <!-- 中央：2.5D 水墨戰場畫布 -->
-    <div class="combat-stage">
-      <canvas id="combat-canvas"></canvas>
-      <div class="party-hud" id="party-hud"></div>
-      <div class="enemy-hud" id="enemy-hud"></div>
+    <!-- 右上角：極簡懸浮工具鈕 -->
+    <div class="combat-corner-tools">
+      <button class="float-pill" id="btn-cycle-theme" title="切換歐亞地域水墨彩度與景觀">景觀：<span id="theme-label">漠北雪原</span></button>
+      <button class="float-pill" id="btn-open-build" title="自由混搭武學心格與切換兵器賦能">兵器／心格</button>
+      <button class="float-pill" id="btn-combat-diff">難度：<span id="combat-diff-label">一般</span></button>
+      <button class="float-pill" id="btn-combat-assist">見招輔助：<span id="combat-assist-label">關</span></button>
+      <button class="float-pill" id="btn-retreat-map">輿圖</button>
+    </div>
 
-      <div id="qte-overlay" class="qte-overlay hidden">
-        <div class="qte-label" id="qte-label">抓準時機按 [SPACE] 或點擊！</div>
-        <div class="qte-ring-wrap">
-          <div class="qte-target-ring"></div>
+    <!-- 畫布疊層：我方 3 人血條＋頭頂箭頭、敵方 1~3 人血條＋頭頂意圖、以及角色身旁 4 格菱形選單 -->
+    <div class="stage-unit-overlays" id="party-hud"></div>
+    <div class="stage-unit-overlays" id="enemy-hud"></div>
+    <div class="diamond-menu-anchor hidden" id="diamond-menu"></div>
+    <div class="sub-drawer hidden" id="sub-drawer"></div>
+
+    <!-- 攻／守／閃 QTE 前置水墨兵器 LOGO ＋ 清晰判定環 ＋ 完美印章回饋 -->
+    <div id="qte-overlay" class="qte-overlay hidden">
+      <!-- 階段 1：水墨兵器 LOGO 前搖（緩衝，不突兀） -->
+      <div id="qte-intro-logo" class="qte-intro-logo hidden">
+        <div class="ink-emblem-svg" id="qte-emblem-svg"></div>
+        <div class="qte-intro-title" id="qte-intro-title">拔刀蓄勢</div>
+        <div class="qte-intro-sub" id="qte-intro-sub">準備進入判定…</div>
+      </div>
+
+      <!-- 階段 2：清晰目標金帶收束環 -->
+      <div id="qte-stage-ring" class="qte-stage-ring hidden">
+        <div class="qte-label" id="qte-label">收束環進入【金色完美區】時按 [SPACE] 或點擊！</div>
+        <div class="qte-speed-tag" id="qte-speed-tag"></div>
+        <div class="qte-ring-wrap v8-ring-wrap">
+          <div class="qte-perfect-band" id="qte-perfect-band"></div>
+          <div class="qte-target-ring" id="qte-target-ring"></div>
           <div class="qte-shrinking-ring" id="qte-ring"></div>
-          <button class="qte-hit-btn" id="btn-qte-hit">判定！</button>
+          <button class="qte-hit-btn" id="btn-qte-hit">出招！</button>
         </div>
       </div>
 
-      <div id="combat-banner" class="combat-banner hidden"></div>
+      <!-- 階段 3：超大書法判定回饋印章 -->
+      <div id="qte-judge-stamp" class="qte-judge-stamp hidden">
+        <div class="judge-word" id="qte-judge-word">完美！</div>
+        <div class="judge-sub" id="qte-judge-sub">⚡ 即時 ＋2 能量</div>
+      </div>
     </div>
 
-    <!-- 底部：共享 10 點能量池 ＋ 三人依序動作選擇板 -->
-    <div class="combat-energy-panel">
-      <!-- 第一列：能量珠條 ＋ 起手連招順序 ＋ 執行按鈕 -->
-      <div class="energy-bar-row">
-        <div class="energy-pool-box">
-          <div class="energy-pool-label">
-            全隊內息能量：<strong id="energy-text">10 / 10</strong>
-            <span class="carryover-hint" id="carryover-hint">（未用完最多結轉 +2 至下回合）</span>
-          </div>
-          <div class="energy-orbs" id="energy-orbs"></div>
-        </div>
+    <div id="combat-banner" class="combat-banner hidden"></div>
 
-        <div class="order-preview-box">
-          <div class="order-preview-label">
-            出手順序：<span id="starter-bonus-tag" class="starter-tag">請依序為三人點選動作（第一位決定起手加成）</span>
-          </div>
-          <div class="order-chips" id="order-chips"></div>
+    <!-- 底部中央：極簡 10 格金墨能量條 ＋ 戰報 -->
+    <div class="bottom-floating-dock v7-dock">
+      <div class="float-energy-strip">
+        <div class="energy-meta-line">
+          <span>內息 <strong id="energy-text">4 / 10</strong></span>
+          <span class="energy-next-hint" id="carryover-hint">堅守／閃躲 0 費｜完美 QTE 即時 ＋2 能量</span>
         </div>
-
-        <div class="deck-execute-controls">
-          <button class="ink-btn small ghost" id="btn-reset-plan">重選本回合</button>
-          <button class="ink-btn crimson" id="btn-execute-turn">執行本回合</button>
-        </div>
+        <div class="energy-orbs-v2" id="energy-orbs"></div>
       </div>
-
-      <!-- 第二列：三人動作選擇卡（每人 2/4/6費技能 ＋ 1費防守 / 1費閃躲） -->
-      <div class="party-action-grid" id="party-action-grid"></div>
-
-      <div class="combat-log-bar" id="combat-log">戰鬥開始！每回合全隊共享 10 點能量，依序為三人分配招式或 1 費防守／閃躲。</div>
+      <div class="combat-whisper-log" id="combat-log">點選我方待命角色展開菱形選單（W攻擊 / A堅守 / D閃躲 / S道具）。</div>
     </div>
   </section>
+
+  <!-- ==================== 面板：兵器賦能與自由武學心格 ==================== -->
+  <div id="modal-build" class="modal hidden">
+    <div class="panel-box large-panel">
+      <div class="panel-header">
+        <div>
+          <span class="seal-badge small">構築</span>
+          <h2>兵器賦能 × 自由武學心格（4 格主被動混搭）</h2>
+        </div>
+        <button class="ink-btn ghost" id="btn-close-build">完成並返回</button>
+      </div>
+      <div class="build-hero-tabs" id="build-hero-tabs"></div>
+      <div class="build-grid">
+        <div class="build-col">
+          <h3>主兵器（兵器賦能）</h3>
+          <div id="build-weapon-list" class="build-list"></div>
+        </div>
+        <div class="build-col">
+          <h3>已裝配武學心格（<span id="build-slot-count">4/4</span>｜至少 1 主動）</h3>
+          <div id="build-equipped-list" class="build-list"></div>
+          <h3 style="margin-top:14px;">歐亞武學池（點擊裝配／替換）</h3>
+          <div id="build-pool-list" class="build-pool-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== 面板：江湖密卷・碎片推理板 ==================== -->
   <div id="modal-deduction" class="modal hidden">

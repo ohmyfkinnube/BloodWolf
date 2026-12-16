@@ -3,7 +3,7 @@ const State = {
   role: 'warrior',
   roleScores: { warrior: 0, ranged: 0, healer: 0 },
   quizIdx: 0,
-  assistMode: false,
+  difficulty: 'normal', autoBattle: false, assistMode: false,
   currentNodeId: 'kerulen',
   heroPos: { x: 1960, y: 360 },
   heroTarget: null,
@@ -32,7 +32,7 @@ function showToast(msg) {
 function switchScreen(id) {
   $$('.screen').forEach((s) => s.classList.remove('active'));
   $(`#${id}`).classList.add('active');
-  const showHud = id === 'screen-map' || id === 'screen-combat';
+  const showHud = id === 'screen-map';
   $('#top-hud').classList.toggle('hidden', !showHud);
   if (id === 'screen-map') resizeMapCanvas();
   if (id === 'screen-combat') resizeCombatCanvas();
@@ -556,3 +556,17 @@ window.addEventListener('resize', () => {
   if ($('#screen-map').classList.contains('active')) resizeMapCanvas();
   if ($('#screen-combat').classList.contains('active')) resizeCombatCanvas();
 });
+
+$('#btn-cycle-difficulty').onclick = () => {
+  const order = ['easy', 'normal', 'hard'];
+  const next = order[(order.indexOf(State.difficulty) + 1) % order.length];
+  State.difficulty = next;
+  if (next !== 'easy') State.autoBattle = false;
+  if (next === 'hard') State.assistMode = false;
+  const labels = { easy: '簡單（可AUTO）', normal: '一般（顯意圖）', hard: '困難（盲猜）' };
+  $('#difficulty-label').textContent = labels[next];
+  $('#assist-label').textContent = State.assistMode ? '開（純策略）' : '關';
+  SoundFX.click();
+  showToast('已切換為【' + labels[next] + '】模式！');
+  if (State.combat) renderCombatUI();
+};
