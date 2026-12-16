@@ -2160,13 +2160,14 @@ html, body {
   letter-spacing: 0.5px;
 }
 
-/* 角色身旁 4 格菱形手把選單 */
+/* 角色身旁 4 格菱形手把選單（跟隨選中角色上下/左右移動，但保持在隊伍右側安全距離外避免遮擋） */
 .diamond-menu-anchor {
   position: absolute;
   z-index: 26;
   width: 210px;
   height: 170px;
   transform: translate(0, -50%);
+  transition: left 0.22s ease, top 0.22s ease;
   pointer-events: none;
 }
 .diamond-menu-anchor * { pointer-events: auto; }
@@ -2223,8 +2224,8 @@ html, body {
 .sub-drawer {
   position: absolute;
   z-index: 28;
-  min-width: 240px;
-  max-width: 290px;
+  min-width: 230px;
+  max-width: 270px;
   background: rgba(249, 245, 236, 0.96);
   border: 1.5px solid #2b2620;
   border-top: 3px solid #9e221b;
@@ -2232,6 +2233,7 @@ html, body {
   border-radius: 4px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
   transform: translate(0, -50%);
+  transition: left 0.22s ease, top 0.22s ease;
 }
 .sub-drawer-head {
   display: flex;
@@ -2526,9 +2528,9 @@ html, body {
     transform-origin: left center;
   }
   .sub-drawer {
-    min-width: 190px;
-    max-width: 230px;
-    max-height: 62vh;
+    min-width: 185px;
+    max-width: 225px;
+    max-height: 60vh;
     overflow-y: auto;
     padding: 8px;
   }
@@ -2585,3 +2587,111 @@ html, body {
 .diamond-energy-top strong { color: #9e221b; }
 .diamond-energy-header .energy-orbs-v2 { gap: 4px; }
 .diamond-energy-header .orb-v2 { width: 12px; height: 12px; }
+
+
+/* ==================== v0.7.4 開場「戰」與新回合巨幅水墨提示 ==================== */
+.stage-callout {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(20, 17, 14, 0.45) 0%, rgba(20, 17, 14, 0.12) 65%, transparent 100%);
+}
+.callout-brush-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 72px;
+  background: linear-gradient(90deg, transparent 0%, rgba(24, 20, 17, 0.88) 18%, rgba(24, 20, 17, 0.88) 82%, transparent 100%);
+  border-top: 2px solid rgba(230, 184, 92, 0.7);
+  border-bottom: 2px solid rgba(230, 184, 92, 0.7);
+  animation: calloutSlam 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.2) forwards;
+}
+@keyframes calloutSlam {
+  0% { opacity: 0; transform: scale(1.45); letter-spacing: 24px; }
+  100% { opacity: 1; transform: scale(1); letter-spacing: 10px; }
+}
+.callout-main {
+  font-family: "KaiTi", "DFKai-SB", var(--font-serif);
+  font-size: 74px;
+  font-weight: 900;
+  color: #fff8eb;
+  letter-spacing: 12px;
+  line-height: 1.1;
+  text-shadow: 0 0 28px rgba(186, 36, 28, 0.85), 0 6px 18px rgba(0, 0, 0, 0.85);
+}
+.stage-callout.is-battle-start .callout-main {
+  font-size: 112px;
+  color: #fff5e0;
+  text-shadow: 0 0 40px rgba(212, 42, 30, 0.95), 0 8px 24px rgba(0, 0, 0, 0.95);
+}
+.callout-sub {
+  margin-top: 6px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: #f4cf74;
+  letter-spacing: 4px;
+}
+@media (max-height: 540px), (max-width: 960px) {
+  .callout-main { font-size: 48px; }
+  .stage-callout.is-battle-start .callout-main { font-size: 76px; }
+  .callout-sub { font-size: 12px; }
+}
+
+
+/* ==================== v0.8 方案一高精度視覺拋光：毛筆飛白血條 × 宣紙質感 × 金墨光暈 ==================== */
+#screen-combat.combat-fullscreen::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background-image:
+    radial-gradient(ellipse at center, transparent 62%, rgba(36, 30, 22, 0.22) 100%),
+    repeating-linear-gradient(0deg, rgba(60, 48, 32, 0.015) 0px, rgba(60, 48, 32, 0.015) 2px, transparent 2px, transparent 5px);
+}
+
+/* 毛筆飛白造型血條（取代生硬長方形） */
+.plate-hp {
+  height: 6px;
+  background: rgba(28, 24, 20, 0.16);
+  clip-path: polygon(0 20%, 98% 0, 100% 75%, 2% 100%);
+  border-radius: 0;
+}
+.plate-hp-fill {
+  background: linear-gradient(90deg, #1d5742, #368f6d);
+  clip-path: polygon(0 0, 100% 10%, 97% 100%, 0 90%);
+}
+.enemy-plate .plate-hp-fill {
+  background: linear-gradient(90deg, #751511, #c4291f) !important;
+}
+
+/* 方案一精雕宣紙菱形選單（去生硬黑框，改雙線印泥宣紙感） */
+.diamond-btn {
+  background: linear-gradient(180deg, rgba(252, 248, 238, 0.96), rgba(238, 229, 210, 0.94));
+  border: 1px solid rgba(58, 48, 36, 0.45);
+  box-shadow: 0 6px 18px rgba(24, 19, 14, 0.18), inset 0 0 0 2px rgba(255, 252, 244, 0.7);
+}
+.diamond-btn strong {
+  font-family: "KaiTi", "DFKai-SB", var(--font-serif);
+  font-size: 16px;
+}
+.diamond-energy-header {
+  background: linear-gradient(180deg, rgba(252, 248, 238, 0.95), rgba(240, 231, 212, 0.92));
+  border: 1px solid rgba(58, 48, 36, 0.35);
+  border-top: 2.5px solid #9e221b;
+}
+.orb-v2.solid {
+  background: radial-gradient(circle at 32% 28%, #fff1ba 0%, #e0a83b 55%, #8f5e14 100%);
+  box-shadow: 0 0 8px rgba(224, 168, 59, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.75);
+}
+
+/* 完美 QTE 一瞬黑白硃砂水墨濾鏡 */
+#screen-combat.ink-freeze-fx #combat-canvas {
+  filter: grayscale(100%) contrast(155%) brightness(1.06);
+}

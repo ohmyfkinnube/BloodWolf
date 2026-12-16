@@ -175,6 +175,14 @@
 
     <div id="combat-banner" class="combat-banner hidden"></div>
 
+    <!-- 全螢幕巨幅水墨開場「戰」與「第 X 回合」提示 -->
+    <div id="stage-callout" class="stage-callout hidden">
+      <div class="callout-brush-bar">
+        <div class="callout-main" id="callout-main">戰</div>
+        <div class="callout-sub" id="callout-sub">枯骨峽夜襲戰</div>
+      </div>
+    </div>
+
     <!-- 底部中央：極簡單行戰報（能量已移至菱形選單上方聚焦視線） -->
     <div class="bottom-floating-dock v7-dock">
       <div class="combat-whisper-log" id="combat-log">點選我方待命角色展開菱形選單（W攻擊 / A堅守 / D閃躲 / S道具）。</div>
@@ -242,6 +250,7 @@
 
   <script src="audio.js"></script>
   <script src="data.js"></script>
+  <script src="vfx.js"></script>
   <script src="app.js"></script>
   <script src="combat.js"></script>
 </body>

@@ -1,4 +1,28 @@
 // ==================== v0.7 橫卷潑墨 × 4格菱形選單 × 我敵交替輪次 × 適性係數 × 快慢刀 QTE ====================
+// ==================== v0.8 高精度水墨圖資載入器（宣紙底色 multiply 無縫融入畫布） ====================
+const CombatAssets = (() => {
+  const imgs = {};
+  const manifest = {
+    bg_steppe: 'assets/bg_steppe.jpg',
+    hero: 'assets/hero.jpg',
+    friend: 'assets/friend.jpg',
+    heroine: 'assets/heroine.jpg',
+    e_boss: 'assets/e_boss.jpg',
+    e_archer: 'assets/e_archer.jpg',
+    e_shield: 'assets/e_shield.jpg',
+  };
+  Object.entries(manifest).forEach(([key, src]) => {
+    const im = new Image();
+    im.src = src;
+    imgs[key] = im;
+  });
+  function get(key) {
+    const im = imgs[key];
+    return (im && im.complete && im.naturalWidth > 0) ? im : null;
+  }
+  return { get };
+})();
+
 const CombatCanvas = {
   c: null,
   ctx: null,
@@ -78,8 +102,8 @@ function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function spawnSlash(nx, ny, color = '#9e221b') {
-  CombatCanvas.slashes.push({ x: nx, y: ny, color, life: 1.0 });
+function spawnSlash(nx, ny, color = '#9e221b', heavy = false) {
+  InkVFX.spawnSlash(nx, ny, color, heavy);
 }
 
 function setCombatLog(msg) {
@@ -93,6 +117,25 @@ function showCombatBanner(text, ms = 900) {
   b.textContent = text;
   b.classList.remove('hidden');
   setTimeout(() => b.classList.add('hidden'), ms);
+}
+
+function toCnRound(num) {
+  const map = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  if (num <= 10) return map[num];
+  if (num < 20) return `十${map[num - 10]}`;
+  return String(num);
+}
+
+async function showStageCallout(mainText, subText, ms = 820, isBattleStart = false) {
+  const el = $('#stage-callout');
+  if (!el) return;
+  $('#callout-main').textContent = mainText;
+  $('#callout-sub').textContent = subText;
+  el.classList.toggle('is-battle-start', isBattleStart);
+  el.classList.remove('hidden');
+  SoundFX.drum(isBattleStart ? 78 : 115, isBattleStart ? 0.36 : 0.22, isBattleStart ? 0.32 : 0.22);
+  await wait(ms);
+  el.classList.add('hidden');
 }
 
 // ==================== 開戰初始化 ====================
@@ -239,9 +282,9 @@ function updateFormationPositions() {
   });
 }
 
-function beginNewRound(isFirst = false) {
+async function beginNewRound(isFirst = false) {
   const cb = State.combat;
-  cb.busy = false;
+  cb.busy = true;
   cb.subMenu = null;
 
   if (!isFirst) {
@@ -266,6 +309,15 @@ function beginNewRound(isFirst = false) {
   selectFirstAvailableHero();
   focusNextEnemyTarget();
   updateFormationPositions();
+  renderCombatUI();
+
+  // 開場遭遇敵人先跳巨幅「戰」字，接著每回合開始皆跳「第 X 回合」水墨橫幅提示
+  if (isFirst) {
+    await showStageCallout('戰', cb.tacticLabel || '枯骨峽夜襲戰', 900, true);
+  }
+  await showStageCallout(`第 ${toCnRound(cb.round)} 回合`, '我敵交替・請點選待命角色出手', 760, false);
+
+  cb.busy = false;
   setCombatLog(`第 ${cb.round} 回合開始！我方 3 人與敵方各 1 動（我→敵交替）。堅守／閃躲 0 費，完美 QTE 即時 ＋2 能量！`);
   renderCombatUI();
 }
@@ -609,10 +661,27 @@ async function performHeroAction(actionType, payload = null) {
       const armorMit = sk.ignoreArmor ? 1.0 : (1 - t.armor);
       const dmg = Math.round(hero.atk * mult * armorMit);
       t.hp = Math.max(0, t.hp - dmg);
+      t.hitFlash = 1.0;
       totalDmg += dmg;
-      spawnSlash(t.curX, t.curY - 0.1, hero.colorHex);
 
-      if (t.debuffs.bloodMark > 0) hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(dmg * 0.25));
+      // 依招式類型觸發專屬水墨特效
+      if (sk.id === 'bow_volley' || sk.id === 'fire_rain') {
+        InkVFX.spawnArrow(hero.curX, hero.curY, t.curX, t.curY, hero.colorHex);
+        if (sk.id === 'fire_rain') InkVFX.spawnFire(t.curX, t.curY);
+      } else if (sk.id === 'jade_thrust' || sk.id === 'taixu_pierce') {
+        InkVFX.spawnPierce(t.curX, t.curY, '#2e7d6b');
+      } else {
+        InkVFX.spawnSlash(t.curX, t.curY - 0.08, hero.colorHex, sk.cost >= 4 || qte === 'perfect');
+      }
+
+      const isBig = qte === 'perfect' || t.weakTurns > 0;
+      InkVFX.spawnFloatText(t.curX, t.curY, `-${dmg}${t.weakTurns > 0 ? ' 弱點!' : ''}`, isBig ? 'crit' : 'dmg');
+
+      if (t.debuffs.bloodMark > 0) {
+        const healV = Math.round(dmg * 0.25);
+        hero.hp = Math.min(hero.maxHp, hero.hp + healV);
+        InkVFX.spawnFloatText(hero.curX, hero.curY, `+${healV}`, 'heal');
+      }
       if (sk.applyDebuff) t.debuffs[sk.applyDebuff] = Math.max(t.debuffs[sk.applyDebuff], 2);
       if (wep.applyDebuff) t.debuffs[wep.applyDebuff] = Math.max(t.debuffs[wep.applyDebuff], 2);
       if (wep.lowCostBurn && sk.cost <= 2) t.debuffs.burn = Math.max(t.debuffs.burn, 2);
@@ -623,6 +692,8 @@ async function performHeroAction(actionType, payload = null) {
         t.debuffs.bleed = 0;
         t.debuffs.burn = 0;
         reactionHit = true;
+        InkVFX.spawnFire(t.curX, t.curY);
+        InkVFX.spawnFloatText(t.curX, t.curY - 0.06, '血火焚身 -40!', 'crit');
       }
     });
 
@@ -630,12 +701,13 @@ async function performHeroAction(actionType, payload = null) {
     let bonusGain = exploitEnergy;
     if (qte === 'perfect') {
       bonusGain += 2;
-      // 敵方下一拍也是攻擊時，觸發【先發制人】降低敵人本次傷害！
+      InkVFX.triggerInkFreeze(12);
       if (nextEnemy && nextEnemy.hp > 0) {
         preemptReduction = 0.35 + (wep.extraPreemptReduce || 0);
       }
     }
     const gained = bonusGain > 0 ? gainEnergyImmediate(bonusGain) : 0;
+    if (gained > 0) InkVFX.spawnFloatText(hero.curX, hero.curY - 0.04, `⚡+${gained} 內息`, 'energy');
 
     SoundFX.hit();
     const preemptText = preemptReduction > 0 ? `｜【先發制人】敵傷 -${Math.round(preemptReduction * 100)}%` : '';
@@ -782,11 +854,18 @@ async function resolveSingleEnemyTurn(enemy, heroStance, preemptReduction) {
     if (heroStance.qte === 'perfect') {
       const counterDmg = Math.round(32 * apt.counterMult * wallBonus);
       enemy.hp = Math.max(0, enemy.hp - counterDmg);
+      enemy.hitFlash = 1.0;
       enemy.debuffs.stun = 1;
-      spawnSlash(enemy.curX, enemy.curY - 0.1, '#e6b85c');
+      InkVFX.spawnGuardWave(h.curX, h.curY);
+      InkVFX.spawnSlash(enemy.curX, enemy.curY - 0.08, '#e6b85c', true);
+      InkVFX.triggerInkFreeze(12);
+      InkVFX.spawnFloatText(enemy.curX, enemy.curY, `反擊 -${counterDmg} 暈眩!`, 'crit');
       showCombatBanner(`防守反擊！${enemy.shortName} 暈眩！`, 900);
       setCombatLog(`${h.shortName} 堅守扛下【${intent.label}】（僅損 ${taken} 血），反擊造成 ${counterDmg} 傷並使其【暈眩】！`);
     } else {
+      h.hitFlash = 1.0;
+      InkVFX.spawnGuardWave(h.curX, h.curY);
+      InkVFX.spawnFloatText(h.curX, h.curY, `-${taken}`, 'dmg');
       SoundFX.hit();
       setCombatLog(`${h.shortName} 前排堅守扛下【${intent.label}】，受 ${taken} 傷（保護後排隊友）。`);
     }
@@ -965,10 +1044,13 @@ function renderCombatUI() {
     drawer.classList.add('hidden');
   } else {
     diamond.classList.remove('hidden');
+    // 跟隨選中角色高度與位置平滑移動，但橫向強制保持在整個我方隊伍群右側安全距離外（不遮擋任何隊友）
     const isCompact = window.innerHeight <= 540 || window.innerWidth <= 960;
-    const rawLeft = activeHero.targetX * 100 + camShiftPct + (isCompact ? 5 : 6);
-    const anchorLeftPct = Math.max(8, Math.min(isCompact ? 50 : 58, rawLeft));
-    const anchorTopPct = Math.max(30, Math.min(62, (activeHero.targetY - 0.11) * 100));
+    const partyRightEdge = Math.max(...cb.party.filter((p) => p.hp > 0).map((p) => p.targetX)) * 100;
+    const safeMinLeft = partyRightEdge + (isCompact ? 8 : 9);
+    const followLeft = activeHero.targetX * 100 + (isCompact ? 11 : 12);
+    const anchorLeftPct = Math.min(isCompact ? 46 : 49, Math.max(safeMinLeft, followLeft) + camShiftPct);
+    const anchorTopPct = Math.max(30, Math.min(68, (activeHero.targetY - 0.12) * 100));
     diamond.style.left = `${anchorLeftPct}%`;
     diamond.style.top = `${anchorTopPct}%`;
 
@@ -981,8 +1063,8 @@ function renderCombatUI() {
     diamond.innerHTML = `
       <div class="diamond-energy-header">
         <div class="diamond-energy-top">
+          <span style="color:${activeHero.colorHex}">${activeHero.shortName}</span>
           <span>內息 <strong>${cb.energy} / ${cb.energyCap}</strong></span>
-          <span style="color:#7a5816">完美 QTE ＋2</span>
         </div>
         <div class="energy-orbs-v2">${orbsHtml}</div>
       </div>
@@ -1013,8 +1095,8 @@ function renderCombatUI() {
     $('#dm-dodge').onclick = () => performHeroAction('dodge');
     $('#dm-item').onclick = () => { cb.subMenu = cb.subMenu === 'item' ? null : 'item'; SoundFX.click(); renderCombatUI(); };
 
-    // 次選單（攻擊武學清單 / 道具清單）
-    const drawerOffsetPx = isCompact ? 166 : 220;
+    // 次選單（緊貼菱形選單右側跟隨展開）
+    const drawerOffsetPx = isCompact ? 168 : 220;
     if (cb.subMenu === 'attack') {
       drawer.classList.remove('hidden');
       drawer.style.left = `calc(${anchorLeftPct}% + ${drawerOffsetPx}px)`;
@@ -1241,6 +1323,78 @@ function drawInkWarrior(ctx, x, y, scale, color, accent, facingRight = true, isB
   ctx.restore();
 }
 
+function drawUnitSprite(ctx, unitId, x, y, scale, accent, isBoss, highlight, acted, hitFlash, animOffsetX) {
+  const img = CombatAssets.get(unitId);
+  if (!img) {
+    drawInkWarrior(ctx, x, y, scale, acted ? '#5a554c' : '#221f1a', accent, !isBoss && !unitId.startsWith('e_'), isBoss, highlight);
+    return;
+  }
+
+  ctx.save();
+  // 腳下水墨光影與選中環
+  if (highlight) {
+    ctx.strokeStyle = 'rgba(158, 34, 27, 0.72)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, (isBoss ? 54 : 38) * scale, 11 * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(28, 24, 19, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 6, (isBoss ? 50 : 32) * scale, (isBoss ? 12 : 8) * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2.5D 呼吸微動（以腳底為軸心）
+  const phase = unitId.length * 1.3;
+  const breathY = 1 + Math.sin(CombatCanvas.t * 2.4 + phase) * 0.016;
+  const breathX = 1 - Math.sin(CombatCanvas.t * 2.4 + phase) * 0.008;
+  const baseH = (isBoss ? 255 : 205) * scale;
+  const aspect = img.naturalWidth / img.naturalHeight;
+  const drawH = baseH * breathY;
+  const drawW = baseH * aspect * breathX;
+
+  // 衝刺殘影（出手瞬間）
+  if (Math.abs(animOffsetX) > 20) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.26;
+    ctx.drawImage(img, x - animOffsetX * 0.45 - drawW / 2, y - drawH + 14, drawW, drawH);
+    ctx.restore();
+  }
+
+  // 主立繪：使用 multiply 混色讓純白底 100% 融入宣紙水墨畫布，零鋸齒邊！
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = acted ? 0.68 : 0.98;
+  const recoilX = hitFlash > 0 ? (unitId.startsWith('e_') ? 10 * hitFlash : -10 * hitFlash) : 0;
+  ctx.drawImage(img, x + recoilX - drawW / 2, y - drawH + 14, drawW, drawH);
+  ctx.restore();
+
+  // 受擊硃砂紅光微閃
+  if (hitFlash > 0.05) {
+    ctx.save();
+    ctx.globalAlpha = hitFlash * 0.42;
+    ctx.fillStyle = '#c92a22';
+    ctx.beginPath();
+    ctx.ellipse(x + recoilX, y - drawH * 0.48, drawW * 0.28, drawH * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawCoverBg(ctx, img, W, H, panX) {
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const scale = Math.max((W + 140) / iw, H / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const dx = (W - dw) / 2 + panX;
+  const dy = (H - dh) / 2;
+  ctx.drawImage(img, dx, dy, dw, dh);
+}
+
 function loopCombatCanvas() {
   CombatCanvas.rafId = requestAnimationFrame(loopCombatCanvas);
   const cb = State.combat;
@@ -1252,48 +1406,57 @@ function loopCombatCanvas() {
   CombatCanvas.t += 0.016;
 
   // 攝影機平滑插值跟隨箭頭
-  const prevCam = CombatCanvas.camX;
   CombatCanvas.camX += (CombatCanvas.targetCamX - CombatCanvas.camX) * 0.1;
-  if (Math.abs(CombatCanvas.camX - prevCam) > 0.35 && !cb.busy) {
-    // 同步微調疊層座標
-    const camShiftPct = (CombatCanvas.camX / W) * 100;
-    const activeHero = cb.party.find((u) => u.id === cb.selectedHeroId);
-    if (activeHero) {
-      const dm = $('#diamond-menu');
-      if (dm && !dm.classList.contains('hidden')) {
-        dm.style.left = `${activeHero.x * 100 + camShiftPct + 6}%`;
-      }
-    }
-  }
+
+  // 完美 QTE 一瞬黑白硃砂定格與鏡頭微震（Hitstop + Screen Shake）
+  const combatScreen = $('#screen-combat');
+  const frozen = InkVFX.isFrozen();
+  if (combatScreen) combatScreen.classList.toggle('ink-freeze-fx', frozen);
+  const shake = InkVFX.getShakeOffset();
+
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
 
   const theme = GAME_DATA.regionalThemes[cb.themeId] || GAME_DATA.regionalThemes.steppe;
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, theme.skyTop);
-  g.addColorStop(0.65, theme.skyMid);
-  g.addColorStop(1, theme.ground);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
+  const bgImg = CombatAssets.get('bg_steppe');
+  if (bgImg) {
+    drawCoverBg(ctx, bgImg, W, H, CombatCanvas.camX * 0.22);
+    if (cb.themeId === 'dadu') {
+      ctx.fillStyle = 'rgba(38, 96, 86, 0.14)';
+      ctx.fillRect(0, 0, W, H);
+      drawRegionalLandmark(ctx, W, H, cb.themeId);
+    } else if (cb.themeId === 'persia') {
+      ctx.fillStyle = 'rgba(182, 132, 56, 0.16)';
+      ctx.fillRect(0, 0, W, H);
+      drawRegionalLandmark(ctx, W, H, cb.themeId);
+    }
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, theme.skyTop);
+    g.addColorStop(0.65, theme.skyMid);
+    g.addColorStop(1, theme.ground);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
 
-  drawInkMountains(ctx, W, H, H * 0.58, H * 0.2, 0.0028, theme.farMtn, 0.4, 0.25);
-  drawInkMountains(ctx, W, H, H * 0.66, H * 0.14, 0.0046, theme.midMtn, 1.9, 0.5);
-  drawRegionalLandmark(ctx, W, H, cb.themeId);
-
-  ctx.fillStyle = 'rgba(32, 28, 22, 0.07)';
-  ctx.fillRect(0, H * 0.66, W, H * 0.34);
+    drawInkMountains(ctx, W, H, H * 0.58, H * 0.2, 0.0028, theme.farMtn, 0.4, 0.25);
+    drawInkMountains(ctx, W, H, H * 0.66, H * 0.14, 0.0046, theme.midMtn, 1.9, 0.5);
+    drawRegionalLandmark(ctx, W, H, cb.themeId);
+  }
 
   // 依視窗高度自適應縮放角色尺寸（確保手機橫版 390px 高時比例協調）
   const charScaleFactor = Math.min(1, Math.max(0.62, H / 680));
   const camShiftPct = (CombatCanvas.camX / W) * 100;
 
-  // 我方 3 人（平滑陣位插值：確認行動跨至前列 → 完成後退居後線）
+  // 我方 3 人（高精度水墨立繪 multiply 融入 ＋ 呼吸微動 ＋ 衝刺殘影 ＋ 受擊閃光）
   cb.party.forEach((u) => {
     if (u.hp <= 0) return;
     u.curX += (u.targetX - u.curX) * 0.14;
     u.curY += (u.targetY - u.curY) * 0.14;
+    if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - 0.06);
     const ux = u.curX * W + CombatCanvas.camX + u.animOffset.x;
     const uy = u.curY * H + u.animOffset.y;
     const isSel = !cb.busy && u.id === cb.selectedHeroId && !u.actedThisRound;
-    drawInkWarrior(ctx, ux, uy, 0.96 * charScaleFactor, u.actedThisRound ? '#5a554c' : '#221f1a', u.colorHex, true, false, isSel);
+    drawUnitSprite(ctx, u.id, ux, uy, 0.96 * charScaleFactor, u.colorHex, false, isSel, u.actedThisRound, u.hitFlash || 0, u.animOffset.x);
     const plate = $(`#party-hud .stage-plate[data-unit-id="${u.id}"]`);
     if (plate) {
       plate.style.left = `calc(${u.curX * 100}% + ${camShiftPct}%)`;
@@ -1301,14 +1464,15 @@ function loopCombatCanvas() {
     }
   });
 
-  // 敵方 1～3 人（平滑陣位插值：NEXT 敵人自動推進至敵方最前線）
+  // 敵方 1～3 人（高精度水墨立繪 multiply 融入 ＋ NEXT 自動推至最前線）
   cb.enemies.forEach((e) => {
     if (e.hp <= 0) return;
     e.curX += (e.targetX - e.curX) * 0.14;
     e.curY += (e.targetY - e.curY) * 0.14;
+    if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - 0.06);
     const ex = e.curX * W + CombatCanvas.camX + e.animOffset.x;
     const ey = e.curY * H + e.animOffset.y;
-    drawInkWarrior(ctx, ex, ey, e.scale * charScaleFactor, e.actedThisRound ? '#4d4741' : '#191715', theme.accent, false, e.isBoss, e.id === cb.targetEnemyId);
+    drawUnitSprite(ctx, e.id, ex, ey, (e.isBoss ? 1.12 : 0.96) * charScaleFactor, theme.accent, e.isBoss, e.id === cb.targetEnemyId, e.actedThisRound, e.hitFlash || 0, e.animOffset.x);
     const plate = $(`#enemy-hud .stage-plate[data-unit-id="${e.id}"]`);
     if (plate) {
       plate.style.left = `calc(${e.curX * 100}% + ${camShiftPct}%)`;
@@ -1316,20 +1480,8 @@ function loopCombatCanvas() {
     }
   });
 
-  // 斬擊潑墨特效
-  CombatCanvas.slashes = CombatCanvas.slashes.filter((s) => s.life > 0);
-  CombatCanvas.slashes.forEach((s) => {
-    s.life -= 0.05;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, s.life);
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = 8 * s.life;
-    ctx.beginPath();
-    ctx.moveTo(s.x * W + CombatCanvas.camX - 65, s.y * H - 50);
-    ctx.lineTo(s.x * W + CombatCanvas.camX + 70, s.y * H + 48);
-    ctx.stroke();
-    ctx.restore();
-  });
+  // 統一交由 InkVFX 模組繪製招式水墨刀光／箭矢／點穴／火油／書法飄字
+  InkVFX.drawAll(ctx, W, H, CombatCanvas.camX);
 
   // 飄雪／花瓣／風沙粒子
   ctx.fillStyle = theme.particle === 'petal'
@@ -1346,6 +1498,7 @@ function loopCombatCanvas() {
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 }
 
 // ==================== 鍵盤／手把友善快捷操作 ====================
