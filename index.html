@@ -1,267 +1,220 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <title>BloodWolf 試玩原型 v0.7 — 橫卷潑墨 × 4格菱形選單 × 我敵交替快慢刀 QTE</title>
-  <link rel="stylesheet" href="styles.css" />
-</head>
-<body>
-  <canvas id="ambient-canvas"></canvas>
-  <div class="paper-grain"></div>
-  <div id="parry-flash"></div>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>BloodWolf</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
 
-  <!-- 頂部導覽列 -->
-  <header id="top-hud" class="hidden">
-    <div class="hud-left">
-      <div class="seal-badge">卷一</div>
-      <div class="hud-title-block">
-        <div class="hud-location" id="hud-location">漠北草原・克魯倫河畔（1275）</div>
-        <div class="hud-role" id="hud-role">主角天賦：未定｜金色異色瞳</div>
-      </div>
-    </div>
-    <div class="hud-right">
-      <button class="ink-btn" id="btn-open-deduction" title="碎片情報推理板">
-        江湖密卷 <span class="badge-count" id="badge-clues">0</span>
-      </button>
-      <button class="ink-btn" id="btn-cycle-difficulty" title="切換簡單(AUTO)/一般(顯意圖)/困難(全盲猜)">
-        難度：<span id="difficulty-label">一般（顯意圖）</span>
-      </button>
-      <button class="ink-btn ghost" id="btn-toggle-assist" title="切換主動反應 QTE 或純策略自動判定">
-        見招輔助：<span id="assist-label">關</span>
-      </button>
-      <button class="ink-btn ghost" id="btn-toggle-sound">音效：開</button>
-    </div>
-  </header>
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
 
-  <!-- ==================== 畫面 0：標題畫面 ==================== -->
-  <section id="screen-title" class="screen active">
-    <div class="title-wrap">
-      <div class="vertical-subtitle">BLOODWOLF PROTOTYPE v0.7・西元一二七五年</div>
-      <h1 class="main-title">長生天下的異瞳</h1>
-      <p class="title-desc">
-        <strong>v0.7 我→敵交替輪次 ＋ 角色身旁 4 格菱形選單 ＋ 攻守閃 QTE 即時回能</strong>：<br />
-        一次專注操作一名角色，依角色「堅守／閃躲適性」應對 1～3 名敵人；困難模式解鎖隱藏意圖＋魂系快慢刀變速 QTE！
-      </p>
-      <div class="title-actions">
-        <button class="ink-btn crimson large" id="btn-quick-combat">直接進入 v0.7 橫卷水墨戰鬥試玩</button>
-        <button class="ink-btn primary large" id="btn-start-game">從序幕「謎之音問答」開始</button>
-        <button class="ink-btn large" id="btn-skip-to-map">進入歐亞水墨輿圖</button>
-      </div>
-      <div class="title-hints">
-        <span>① 我→敵→我→敵 交替循環（單輪每人 1 動，自由選擇誰先出手）</span>
-        <span>② 手把友善「4 格菱形選單」：攻擊（先發制人）／堅守（反擊暈）／閃躲（1.5倍易傷）／道具</span>
-        <span>③ 取消敵方能量；堅守／閃躲 0 費，完美 QTE 即時＋2 能量</span>
-        <span>④ 困難模式隱藏意圖＋隨機變招＋快慢刀變速 QTE</span>
-      </div>
-    </div>
-  </section>
+#canvas {
+	display: block;
+}
 
-  <!-- ==================== 畫面 1：序幕謎之音問答 ==================== -->
-  <section id="screen-quiz" class="screen">
-    <div class="quiz-container">
-      <div class="quiz-header">
-        <span class="seal-badge small">序幕</span>
-        <span class="quiz-progress" id="quiz-progress">第一問 / 共五問</span>
-      </div>
-      <div class="mystic-eye-wrap"><div class="mystic-eye"></div></div>
-      <div class="quiz-speaker">謎之音（雷雨夜夢境）</div>
-      <p class="quiz-question" id="quiz-question"></p>
-      <div class="quiz-options" id="quiz-options"></div>
-    </div>
-  </section>
+#canvas:focus {
+	outline: none;
+}
 
-  <!-- ==================== 畫面 2：歐亞無縫縮放水墨輿圖 ==================== -->
-  <section id="screen-map" class="screen">
-    <canvas id="map-canvas"></canvas>
-    <div class="map-controls">
-      <button class="ink-btn small" id="btn-zoom-in">＋ 拉近</button>
-      <button class="ink-btn small" id="btn-zoom-out">－ 拉遠</button>
-      <button class="ink-btn small" id="btn-center-hero">回到主角</button>
-    </div>
-    <div class="map-legend">
-      <div class="legend-title">歐亞古輿圖（滾輪無縫縮放・拖曳瀏覽）</div>
-      <div class="legend-tip">點擊高亮地標策馬前往；往西可遠眺大都、撒馬爾罕、巴格達與歐洲迷霧。</div>
-    </div>
-    <div id="node-card" class="node-card hidden">
-      <div class="node-card-header">
-        <span class="seal-badge small" id="node-region">漠北草原</span>
-        <h3 id="node-name">地標名稱</h3>
-      </div>
-      <p id="node-desc"></p>
-      <div class="node-card-actions" id="node-actions"></div>
-    </div>
-  </section>
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
 
-  <!-- ==================== 畫面 3：劇情與奇謀沙盤 ==================== -->
-  <div id="story-modal" class="modal hidden">
-    <div class="story-box">
-      <div class="story-scene-bar">
-        <span class="seal-badge small" id="story-tag">劇情</span>
-        <span id="story-scene-title">場景</span>
-      </div>
-      <div class="story-portraits">
-        <div class="portrait-card" id="portrait-left">
-          <div class="portrait-avatar" id="avatar-left"></div>
-          <div class="portrait-name" id="name-left"></div>
-        </div>
-        <div class="portrait-card" id="portrait-right">
-          <div class="portrait-avatar" id="avatar-right"></div>
-          <div class="portrait-name" id="name-right"></div>
-        </div>
-      </div>
-      <div class="story-dialogue-area">
-        <div class="story-speaker" id="story-speaker"></div>
-        <p class="story-text" id="story-text"></p>
-        <div class="story-choices" id="story-choices"></div>
-        <button class="ink-btn primary" id="btn-story-next">繼續</button>
-      </div>
-    </div>
-  </div>
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
 
-  <!-- ==================== 畫面 4：v0.7 橫卷潑墨戰鬥（我→敵交替 × 4格菱形選單 × 快慢刀QTE） ==================== -->
-  <section id="screen-combat" class="screen combat-fullscreen">
-    <!-- 全畫面 2.5D 水墨戰場畫布 -->
-    <canvas id="combat-canvas"></canvas>
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
 
-    <!-- 左上角：極簡回合與輪次狀態 -->
-    <div class="round-status-pill" id="round-status-pill">
-      <span class="seal-badge small" id="combat-round-badge">第 1 回合</span>
-      <span id="combat-phase-text">我方輪次：點選待命角色出手（鍵盤 Q/E 切換）</span>
-    </div>
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
 
-    <!-- 右上角：極簡懸浮工具鈕 -->
-    <div class="combat-corner-tools">
-      <button class="float-pill" id="btn-fullscreen" title="切換全螢幕（Android 支援一鍵全螢幕；iOS 請用加入主畫面）">全螢幕</button>
-      <button class="float-pill" id="btn-cycle-theme" title="切換歐亞地域水墨彩度與景觀">景觀：<span id="theme-label">漠北雪原</span></button>
-      <button class="float-pill" id="btn-open-build" title="自由混搭武學心格與切換兵器賦能">兵器／心格</button>
-      <button class="float-pill" id="btn-combat-diff">難度：<span id="combat-diff-label">一般</span></button>
-      <button class="float-pill" id="btn-combat-assist">見招輔助：<span id="combat-assist-label">關</span></button>
-      <button class="float-pill" id="btn-flee-battle" title="一般遭遇戰可撤離；BOSS戰禁用">逃跑</button>
-      <button class="float-pill" id="btn-retreat-map">輿圖</button>
-    </div>
+#status-splash.show-image--false {
+	display: none;
+}
 
-    <!-- 畫布疊層：我方 3 人血條＋頭頂箭頭、敵方 1~3 人血條＋頭頂意圖、以及角色身旁 4 格菱形選單 -->
-    <div class="stage-unit-overlays" id="party-hud"></div>
-    <div class="stage-unit-overlays" id="enemy-hud"></div>
-    <div class="diamond-menu-anchor hidden" id="diamond-menu"></div>
-    <div class="sub-drawer hidden" id="sub-drawer"></div>
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
 
-    <!-- 攻／守／閃 QTE 前置水墨兵器 LOGO ＋ 清晰判定環 ＋ 完美印章回饋 -->
-    <div id="qte-overlay" class="qte-overlay hidden">
-      <!-- 階段 1：水墨兵器 LOGO 前搖（緩衝，不突兀） -->
-      <div id="qte-intro-logo" class="qte-intro-logo hidden">
-        <div class="ink-emblem-svg" id="qte-emblem-svg"></div>
-        <div class="qte-intro-title" id="qte-intro-title">拔刀蓄勢</div>
-        <div class="qte-intro-sub" id="qte-intro-sub">準備進入判定…</div>
-      </div>
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
 
-      <!-- 階段 2：清晰目標金帶收束環 -->
-      <div id="qte-stage-ring" class="qte-stage-ring hidden">
-        <div class="qte-label" id="qte-label">收束環進入【金色完美區】時按 [SPACE] 或點擊！</div>
-        <div class="qte-speed-tag" id="qte-speed-tag"></div>
-        <div class="qte-ring-wrap v8-ring-wrap">
-          <div class="qte-perfect-band" id="qte-perfect-band"></div>
-          <div class="qte-target-ring" id="qte-target-ring"></div>
-          <div class="qte-shrinking-ring" id="qte-ring"></div>
-          <button class="qte-hit-btn" id="btn-qte-hit">出招！</button>
-        </div>
-      </div>
+#status-progress, #status-notice {
+	display: none;
+}
 
-      <!-- 階段 3：超大書法判定回饋印章 -->
-      <div id="qte-judge-stamp" class="qte-judge-stamp hidden">
-        <div class="judge-word" id="qte-judge-word">完美！</div>
-        <div class="judge-sub" id="qte-judge-sub">⚡ 即時 ＋2 能量</div>
-      </div>
-    </div>
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
 
-    <div id="combat-banner" class="combat-banner hidden"></div>
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-    <!-- 選取攻擊目標提示條 -->
-    <div id="target-pick-banner" class="target-pick-banner hidden">
-      <span id="target-pick-text">請點擊目標敵人施放招式</span>
-      <button class="float-pill" id="btn-cancel-target">取消 (ESC)</button>
-    </div>
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
 
-    <!-- 全螢幕巨幅水墨開場「戰」與「第 X 回合」提示 -->
-    <div id="stage-callout" class="stage-callout hidden">
-      <div class="callout-brush-bar">
-        <div class="callout-main" id="callout-main">戰</div>
-        <div class="callout-sub" id="callout-sub">枯骨峽夜襲戰</div>
-      </div>
-    </div>
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
 
-    <!-- 底部中央：極簡單行戰報（能量已移至菱形選單上方聚焦視線） -->
-    <div class="bottom-floating-dock v7-dock">
-      <div class="combat-whisper-log" id="combat-log">點選我方待命角色展開菱形選單（W攻擊 / A堅守 / D閃躲 / S道具）。</div>
-    </div>
-  </section>
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
 
-  <!-- ==================== 面板：兵器賦能與自由武學心格 ==================== -->
-  <div id="modal-build" class="modal hidden">
-    <div class="panel-box large-panel">
-      <div class="panel-header">
-        <div>
-          <span class="seal-badge small">構築</span>
-          <h2>兵器賦能 × 自由武學心格（4 格主被動混搭）</h2>
-        </div>
-        <button class="ink-btn ghost" id="btn-close-build">完成並返回</button>
-      </div>
-      <div class="build-hero-tabs" id="build-hero-tabs"></div>
-      <div class="build-grid">
-        <div class="build-col">
-          <h3>主兵器（兵器賦能）</h3>
-          <div id="build-weapon-list" class="build-list"></div>
-        </div>
-        <div class="build-col">
-          <h3>已裝配武學心格（<span id="build-slot-count">4/4</span>｜至少 1 主動）</h3>
-          <div id="build-equipped-list" class="build-list"></div>
-          <h3 style="margin-top:14px;">歐亞武學池（點擊裝配／替換）</h3>
-          <div id="build-pool-list" class="build-pool-grid"></div>
-        </div>
-      </div>
-    </div>
-  </div>
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9559216,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
 
-  <!-- ==================== 面板：江湖密卷・碎片推理板 ==================== -->
-  <div id="modal-deduction" class="modal hidden">
-    <div class="panel-box large-panel">
-      <div class="panel-header">
-        <div>
-          <span class="seal-badge small">推演</span>
-          <h2>江湖密卷・碎片推理板（撥雲見日）</h2>
-        </div>
-        <button class="ink-btn ghost" id="btn-close-deduction">關閉</button>
-      </div>
-      <p class="deduction-tip">點選兩張有關聯的情報殘片，以硃砂紅線連結推演，揭開隱藏在日常背後的真相。</p>
-      <div class="deduction-layout">
-        <div class="clue-grid" id="clue-grid"></div>
-        <div class="deduction-sidebar">
-          <h3>已撥雲見日的推論</h3>
-          <div class="insight-list" id="insight-list"></div>
-          <div class="deduction-status" id="deduction-status">請選擇兩張情報殘片進行連線推演。</div>
-        </div>
-      </div>
-    </div>
-  </div>
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
 
-  <div id="toast-container"></div>
+	let initializing = true;
+	let statusMode = '';
 
-  <!-- 手機直屏提示（強制橫版體驗） -->
-  <div id="rotate-overlay" class="rotate-overlay">
-    <div class="rotate-box">
-      <div class="rotate-icon">⟳</div>
-      <h2>請將手機橫置遊玩</h2>
-      <p>本作採 2.5D 橫卷水墨戰場與菱形選單，橫向螢幕可獲得最佳視野與操作手感。</p>
-    </div>
-  </div>
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
 
-  <script src="audio.js"></script>
-  <script src="data.js"></script>
-  <script src="vfx.js"></script>
-  <script src="app.js"></script>
-  <script src="combat.js"></script>
-</body>
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
 </html>
+
